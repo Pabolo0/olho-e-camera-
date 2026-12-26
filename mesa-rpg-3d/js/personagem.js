@@ -506,18 +506,16 @@
     rosto.scale.set(0.94, 1.04, 0.98);
     cabeca.add(rosto); // topo ≈ 1,40 + 0,20 + 0,19 = 1,79 com cabelo; rosto até ~1,72
 
-    // queixo e maçãs do rosto (volume fino, sem virar outra cabeça)
-    var queixo = peca(new THREE.SphereGeometry(0.055, 10, 8), matPele, 0, 0.045, 0.115);
-    queixo.scale.set(1.15, 0.75, 0.8);
-    cabeca.add(queixo);
+    // maçãs do rosto bem embutidas (quase só sombreado) e blush discreto;
+    // sem esfera de queixo — o Pablo achou as 3 bolas estranhas de perto
     var macas = [], bochechas = [];
     [-1, 1].forEach(function (lado) {
-      var maca = peca(new THREE.SphereGeometry(0.045, 10, 8), matPele, 0.105 * lado, 0.145, 0.125);
-      maca.scale.set(1, 0.8, 0.6);
+      var maca = peca(new THREE.SphereGeometry(0.045, 10, 8), matPele, 0.098 * lado, 0.145, 0.105);
+      maca.scale.set(1, 0.8, 0.45);
       cabeca.add(maca);
       macas.push(maca);
-      var bochecha = peca(new THREE.SphereGeometry(0.034, 10, 8), matBochecha, 0.108 * lado, 0.12, 0.148);
-      bochecha.scale.set(1, 0.78, 0.35);
+      var bochecha = peca(new THREE.SphereGeometry(0.034, 10, 8), matBochecha, 0.1 * lado, 0.12, 0.132);
+      bochecha.scale.set(1, 0.78, 0.22);
       bochecha.castShadow = false;
       cabeca.add(bochecha);
       bochechas.push(bochecha);
