@@ -1,0 +1,5 @@
+name = "mesa-rpg-3d"
+compatibility_date = "2026-12-26"
+
+[assets]
+directory = "./mesa-rpg-3d"
