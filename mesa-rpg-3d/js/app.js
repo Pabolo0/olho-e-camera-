@@ -715,30 +715,98 @@
   }, { passive: false });
   canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
 
-  /* ---------------- teclado / botões de toque ---------------- */
+  /* ---------------- teclado / botões de toque ----------------
+     Anti-WASD-preso: o keyup pode se perder quando o foco muda no meio
+     do aperto (clicar num botão, abrir chat/ficha/painel, Alt+Tab...),
+     e aí o boneco/câmera continuava andando sozinho. Defesa em camadas:
+     1) limparTeclas() em blur da janela, aba escondida, foco em campo
+        de texto, clique em qualquer botão/campo da UI e nas transições
+        (abrir/fechar painel, ficha, menu, espectador...);
+     2) as teclas que estavam seguradas na limpeza ficam "ignoradas até
+        soltar": o auto-repeat do sistema (e.repeat) não reacende o
+        movimento depois que o chat fecha — só um aperto novo, depois do
+        keyup, volta a mover;
+     3) keydown com alvo digitável (input/textarea/select/contentEditable)
+        nunca registra movimento, e o keyup é ouvido em captura, sempre. */
   var teclas = {};
+  var teclasIgnoradas = {}; // seguradas na limpeza: repeat não vale
   var puloPedido = false;
 
-  function digitando() {
+  var CODIGOS_MOVIMENTO = [
+    'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'Space',
+    'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
+    'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight'
+  ];
+  function ehCodigoMovimento(codigo) {
+    return CODIGOS_MOVIMENTO.indexOf(codigo) >= 0;
+  }
+  function elementoDigitavel(el) {
+    return !!(el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' ||
+      el.tagName === 'SELECT' || el.isContentEditable));
+  }
+
+  function digitando(e) {
+    if (e && elementoDigitavel(e.target)) return true;
     var ativo = document.activeElement;
     if (ativo === campoComando) return true;
-    if (ativo && (ativo.tagName === 'INPUT' || ativo.tagName === 'TEXTAREA' ||
-        ativo.isContentEditable)) return true;
+    if (elementoDigitavel(ativo)) return true;
     // menu/criador/ficha abertos: WASD não move o boneco
     return !!(window.CRIACAO && window.CRIACAO.estaAberto && window.CRIACAO.estaAberto());
   }
 
+  /* Esquece toda tecla segurada. incluirToque também solta os botões
+     subir/descer do celular (blur/aba escondida/menu) — nos cliques de
+     UI eles ficam, senão tocar em "conversar" derrubaria o "subir"
+     segurado com o outro dedo. */
+  function limparTeclas(incluirToque) {
+    Object.keys(teclas).forEach(function (codigo) {
+      if (teclas[codigo]) teclasIgnoradas[codigo] = true;
+    });
+    teclas = {};
+    puloPedido = false;
+    if (incluirToque) { subirToque = false; descerToque = false; }
+  }
+
   window.addEventListener('keydown', function (e) {
-    if (digitando()) {
-      if (e.code === 'Escape' && document.activeElement) document.activeElement.blur();
-      return; // enquanto digita, WASD não move o personagem
+    if (digitando(e)) {
+      /* digitando (chat/comando/ficha/menu): nada de movimento; a tecla
+         de movimento apertada aqui fica ignorada até soltar, pra não
+         disparar o boneco ao fechar o campo ainda segurando ela */
+      if (ehCodigoMovimento(e.code)) teclasIgnoradas[e.code] = true;
+      limparTeclas();
+      if (e.code === 'Escape' && document.activeElement &&
+          document.activeElement.blur) document.activeElement.blur();
+      return;
+    }
+    /* botão focado + Espaço/Enter é clique no botão, não pulo/movimento */
+    var ativo = document.activeElement;
+    if (ativo && ativo.tagName === 'BUTTON' &&
+        IDS_TOQUE_JOGO.indexOf(ativo.id) < 0 &&
+        (e.code === 'Space' || e.code === 'Enter' ||
+         e.code === 'NumpadEnter')) {
+      limparTeclas();
+      return; // o clique do botão acontece normalmente
     }
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].indexOf(e.code) >= 0) {
       e.preventDefault();
     }
-    if (e.code === 'Space' && !e.repeat && !modoEspectador) puloPedido = true;
+    if (e.code === 'Escape' || e.code === 'Enter' ||
+        e.code === 'NumpadEnter') {
+      /* Esc fecha painel/ficha/ferramenta (outros módulos) e Enter
+         confirma: nenhum dos dois pode deixar WASD grudado */
+      limparTeclas();
+      return;
+    }
     if (e.code === 'KeyM' && !e.repeat && estado === 'mundo') {
+      limparTeclas(); // alternarEspectador também limpa; cinto e suspensório
       alternarEspectador();
+      return;
+    }
+    if (e.code === 'KeyF' && !e.repeat && estado === 'mundo') {
+      /* F abre/fecha a ficha (js/criacao.js): para o boneco agora; o
+         repeat do WASD segurado fica ignorado até soltar */
+      limparTeclas();
+      return;
     }
     if (e.code === 'KeyE' && !e.repeat && !modoEspectador &&
         estado === 'mundo' && window.NPCS) {
@@ -746,10 +814,54 @@
         pontoAtual = null; // força o balão a mostrar a fala nova
       }
     }
+    if (!ehCodigoMovimento(e.code)) return; // R, atalhos etc.: não grudam
+    if (teclasIgnoradas[e.code]) {
+      if (e.repeat) return; // ainda é o aperto velho: ignora
+      delete teclasIgnoradas[e.code]; // aperto novo depois de soltar
+    }
+    if (e.code === 'Space' && !e.repeat && !modoEspectador) puloPedido = true;
     teclas[e.code] = true;
   });
-  window.addEventListener('keyup', function (e) { teclas[e.code] = false; });
-  window.addEventListener('blur', function () { teclas = {}; });
+  /* keyup em captura na janela: registrado sempre, mesmo com o foco
+     num campo (é ele que libera a tecla ignorada) */
+  window.addEventListener('keyup', function (e) {
+    delete teclas[e.code];
+    delete teclasIgnoradas[e.code];
+  }, true);
+  window.addEventListener('blur', function () {
+    limparTeclas(true);
+    soltarJoystick();
+  });
+  window.addEventListener('pagehide', function () { limparTeclas(true); });
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) {
+      limparTeclas(true);
+      soltarJoystick();
+    }
+  });
+  /* focar qualquer campo de texto (chat, comando, placa, valores do
+     mestre, XP da ficha...) para o boneco na hora */
+  document.addEventListener('focusin', function (e) {
+    if (elementoDigitavel(e.target)) limparTeclas();
+  }, true);
+  /* clicar/tocar em botão ou campo da UI (Chat, Ficha, Dados, Menu,
+     Mestre, Espectador, Qualidade, abas, paleta...) também para: é o
+     "apertei outro botão andando" do relato. Canvas e joystick ficam
+     de fora — arrastar a câmera andando continua valendo — e os botões
+     de toque do jogo (pular/correr/conversar/subir/descer) também,
+     pra não derrubar o joystick segurado com o outro polegar. */
+  var IDS_TOQUE_JOGO = ['botao-pular', 'botao-correr', 'botao-conversar',
+    'botao-subir', 'botao-descer', 'joystick', 'joystick-bolinha'];
+  document.addEventListener('pointerdown', function (e) {
+    var alvo = e.target;
+    if (!alvo || alvo === canvas) return;
+    var interativo = alvo.closest
+      ? alvo.closest('button, input, textarea, select, a, [role="button"]')
+      : null;
+    if (!interativo) return;
+    if (IDS_TOQUE_JOGO.indexOf(interativo.id) >= 0) return;
+    limparTeclas();
+  }, true);
 
   (function ligarControlesToque() {
     // encostar na base fixa também começa o joystick (ele flutua até o dedo)
@@ -821,19 +933,21 @@
 
   function atualizarJogador(dt) {
     var frente = 0, lado = 0;
-    if (!digitando()) {
+    var bloqueado = digitando();
+    if (!bloqueado) {
       if (teclas.KeyW || teclas.ArrowUp) frente += 1;
       if (teclas.KeyS || teclas.ArrowDown) frente -= 1;
       if (teclas.KeyD || teclas.ArrowRight) lado += 1;
       if (teclas.KeyA || teclas.ArrowLeft) lado -= 1;
     }
-    if (joystick.ativo && !digitando() && estado === 'mundo') {
+    if (joystick.ativo && !bloqueado && estado === 'mundo') {
       frente += -joystick.y;
       lado += joystick.x;
     }
 
     var intensidade = Math.min(1, Math.hypot(frente, lado));
-    var correndo = !!(teclas.ShiftLeft || teclas.ShiftRight) || correrToque ||
+    var correndo = (!bloqueado &&
+        !!(teclas.ShiftLeft || teclas.ShiftRight)) || correrToque ||
       (joystick.ativo && intensidade > 0.92);
     var velocidadeMax = (correndo ? velCorrer : velAndar) * intensidade;
 
@@ -1033,7 +1147,8 @@
   }
   function atualizarCameraLivre(dt) {
     var frente = 0, lado = 0, vertical = 0;
-    if (!digitando()) {
+    var bloqueado = digitando();
+    if (!bloqueado) {
       if (teclas.KeyW || teclas.ArrowUp) frente += 1;
       if (teclas.KeyS || teclas.ArrowDown) frente -= 1;
       if (teclas.KeyD || teclas.ArrowRight) lado += 1;
@@ -1044,14 +1159,15 @@
       }
     }
     var intensidade = 1;
-    if (joystick.ativo && !digitando()) {
+    if (joystick.ativo && !bloqueado) {
       frente += -joystick.y;
       lado += joystick.x;
       intensidade = Math.min(1, Math.hypot(joystick.x, joystick.y) + 0.25);
     }
-    if (subirToque) vertical += 1;
-    if (descerToque) vertical -= 1;
-    var rapido = !!(teclas.ShiftLeft || teclas.ShiftRight) || correrToque;
+    if (!bloqueado && subirToque) vertical += 1;
+    if (!bloqueado && descerToque) vertical -= 1;
+    var rapido = (!bloqueado &&
+      !!(teclas.ShiftLeft || teclas.ShiftRight)) || correrToque;
     var velocidade = cameraLivre.velocidade * (rapido ? 2.6 : 1) *
       intensidade;
     var dir = direcaoCameraLivre();
@@ -1092,6 +1208,7 @@
   }
   function entrarEspectador() {
     if (modoEspectador) return;
+    limparTeclas(true); // WASD do boneco não vira voo sozinho
     posAntesEspectador = {
       x: jogador.pos.x, y: jogador.pos.y, z: jogador.pos.z,
       soloY: jogador.soloY, rotY: jogador.rotY,
@@ -1116,6 +1233,12 @@
   }
   function sairEspectador(enviarParaSala) {
     if (!modoEspectador) return;
+    limparTeclas(true); // voo não vira andar sozinho ao pousar
+    /* voltar a personagem cancela a ferramenta de prop/apagar e a
+       prévia, mesmo com o painel do mestre aberto na aba Props */
+    if (window.MESTRE && window.MESTRE.desarmarColocacao) {
+      window.MESTRE.desarmarColocacao();
+    }
     var pouso = pontoPouso(cameraLivre.pos.x, cameraLivre.pos.z,
       cameraLivre.pos.y);
     if (pouso && cameraLivre.pos.y - pouso.y < 45) {
@@ -1486,7 +1609,8 @@
     },
     entrarNoMundo: function (personagemSalvo, ficha, sala) {
       estado = 'mundo';
-      teclas = {};
+      limparTeclas(true);
+      jogador.velX = 0; jogador.velZ = 0; // sem deslize herdado do menu
       papelSalaEsperado = sala ? (sala.papel || null) : null;
       if (personagemSalvo && personagem.aplicarAparencia) {
         /* migração: save antigo com cor fora da paleta da raça entra no
@@ -1548,7 +1672,8 @@
       if (window.MESTRE) window.MESTRE.aoVoltarMenu();
       if (window.MULTI) window.MULTI.desconectar();
       atualizarBotoesMestre();
-      teclas = {};
+      limparTeclas(true);
+      jogador.velX = 0; jogador.velZ = 0;
       correrToque = false;
       if (botaoCorrerEl) {
         botaoCorrerEl.classList.remove('ativo');

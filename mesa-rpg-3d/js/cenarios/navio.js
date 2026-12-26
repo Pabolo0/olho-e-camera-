@@ -378,22 +378,35 @@ window.CENARIOS['navio'] = {
         0, -Math.atan2(dz, dx), 0);
     }
     // Prisma com topo/fundo poligonais (piso da proa, piso do porão etc.).
+    // Polígono na ordem popa -> boreste -> proa -> bombordo (a de todos os
+    // usos): topo virado para cima, fundo para baixo, laterais para fora.
+    // Com o enrolamento invertido o topo some visto de cima (backface
+    // culling) e o convés da proa vira um buraco azul até o mar.
     function prisma(topo, yTopo, fundo, yFundo, mat) {
-      var pos = [], n = topo.length, i, a, b, c, d;
-      function tri(p, q, r) { pos.push(p[0], p[1], p[2], q[0], q[1], q[2], r[0], r[1], r[2]); }
+      var pos = [], uv = [], n = topo.length, i, a, b, c, d;
+      function tri(p, q, r, uvPlano) {
+        [p, q, r].forEach(function (v) {
+          pos.push(v[0], v[1], v[2]);
+          // Topo/fundo: UV no plano XZ (tábuas na escala do resto do convés);
+          // laterais: UV pela altura, como antes.
+          if (uvPlano) uv.push(v[0] * 0.09, v[2] * 0.077);
+          else uv.push((v[0] + v[2]) * 0.3, v[1] * 0.35);
+        });
+      }
       for (i = 0; i < n; i++) {
         var j = (i + 1) % n;
         a = [topo[i][0], yTopo, topo[i][1]]; b = [topo[j][0], yTopo, topo[j][1]];
         c = [fundo[j][0], yFundo, fundo[j][1]]; d = [fundo[i][0], yFundo, fundo[i][1]];
-        tri(a, d, c); tri(a, c, b);
+        tri(a, c, d); tri(a, b, c);
       }
       for (i = 1; i < n - 1; i++) {
-        tri([topo[0][0], yTopo, topo[0][1]], [topo[i][0], yTopo, topo[i][1]], [topo[i + 1][0], yTopo, topo[i + 1][1]]);
+        tri([topo[0][0], yTopo, topo[0][1]], [topo[i + 1][0], yTopo, topo[i + 1][1]],
+            [topo[i][0], yTopo, topo[i][1]], true);
+        tri([fundo[0][0], yFundo, fundo[0][1]], [fundo[i][0], yFundo, fundo[i][1]],
+            [fundo[i + 1][0], yFundo, fundo[i + 1][1]], true);
       }
       var geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      var uv = [];
-      for (i = 0; i < pos.length / 3; i++) uv.push((pos[i * 3] + pos[i * 3 + 2]) * 0.3, pos[i * 3 + 1] * 0.35);
       geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
       geo.computeVertexNormals();
       var m = new THREE.Mesh(geo, mat);
@@ -454,6 +467,14 @@ window.CENARIOS['navio'] = {
           tri(a, d, c); tri(a, c, b);
         }
       }
+      // Tampa do fundo: sem ela o último anel fica aberto — uma fenda de
+      // ~1,3 m ao longo da quilha mostrando o piso do porão por baixo
+      // (o espectador voa e vê o navio oco). A quilha continua por baixo.
+      var anelFundo = aneis[aneis.length - 1];
+      for (var f = 1; f < CONTORNO.length - 1; f++) {
+        tri(ponto(CONTORNO[0], anelFundo), ponto(CONTORNO[f], anelFundo),
+            ponto(CONTORNO[f + 1], anelFundo));
+      }
       var geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
@@ -485,15 +506,23 @@ window.CENARIOS['navio'] = {
     piso(10.6, 4.2, 0, 0, 8.9);                   // convés da proa até z=11
     prisma([[-5.3, 11], [5.3, 11], [4.35, 13.9], [2.7, 15.95], [0, 17.2], [-2.7, 15.95], [-4.35, 13.9]],
       0, [[-5.0, 11], [5.0, 11], [4.0, 13.7], [2.4, 15.6], [0, 16.7], [-2.4, 15.6], [-4.0, 13.7]], -0.55, matConves);
-    piso(10.6, 6.1, 0, CASTELO_Y, -14.0);         // castelo de popa (teto da cabine)
-    piso(10.3, 6.05, 0, 0, -14.02);               // piso da cabine
-    piso(10.0, 25.6, 0, PORAO_Y, -3.45);          // porão até z=9,35
-    prisma([[-4.95, 9.3], [4.95, 9.3], [4.6, 12], [3.7, 14], [2.2, 15.2], [0.9, 16.0], [-0.9, 16.0], [-2.2, 15.2], [-3.7, 14], [-4.6, 12]],
-      PORAO_Y, [[-4.6, 9.3], [4.6, 9.3], [4.2, 12], [3.3, 14], [1.9, 15.2], [0.7, 15.8], [-0.7, 15.8], [-1.9, 15.2], [-3.3, 14], [-4.2, 12]],
-      PORAO_Y - 0.4, matConves);
-    // Vigas do teto do porão e da cabine.
+    piso(10.6, 5.7, 0, CASTELO_Y, -14.2);         // castelo de popa (teto da cabine)
+    piso(7.0, 0.4, 0, CASTELO_Y, -11.15);         // beiral frontal, só entre as escadas
+    piso(10.56, 6.05, 0, 0, -14.02);              // piso da cabine, flush no casco
+    // Piso do porão em prismas com laterais acompanhando a inclinação do
+    // casco: a caixa reta antiga vazava ~0,4 m para fora do costado dos
+    // dois lados (laje aparecendo no casco, acima da linha d'água).
+    prisma([[-4.66, -16.42], [4.66, -16.42], [4.66, 9.35], [-4.66, 9.35]],
+      PORAO_Y, [[-4.4, -16.25], [4.4, -16.25], [4.4, 9.35], [-4.4, 9.35]],
+      PORAO_Y - 0.4, matConves).castShadow = false;
+    prisma([[-4.68, 9.3], [4.68, 9.3], [4.27, 12], [3.39, 14], [2.47, 15.2], [1.03, 16.0], [-1.03, 16.0], [-2.47, 15.2], [-3.39, 14], [-4.27, 12]],
+      PORAO_Y, [[-4.4, 9.3], [4.4, 9.3], [3.95, 12], [3.03, 14], [2.12, 15.2], [0.6, 15.9], [-0.6, 15.9], [-2.12, 15.2], [-3.03, 14], [-3.95, 12]],
+      PORAO_Y - 0.4, matConves).castShadow = false;
+    // Vigas do teto do porão e da cabine. A largura acompanha o
+    // afunilamento da proa, senão a última viga vaza pelo casco.
     for (var vz = -15.5; vz <= 13.5; vz += 2.4) {
-      caixa(9.9, 0.26, 0.3, M.madeiraEscura, 0, -0.44, vz).castShadow = false;
+      var meiaViga = vz <= 11 ? 4.95 : Math.min(4.95, meiaLargConves(vz) + 0.42);
+      caixa(meiaViga * 2, 0.26, 0.3, M.madeiraEscura, 0, -0.44, vz).castShadow = false;
     }
     for (var cz = -16.4; cz <= -11.6; cz += 1.6) {
       caixa(9.7, 0.22, 0.26, M.madeiraEscura, 0, CASTELO_Y - 0.42, cz).castShadow = false;
@@ -934,6 +963,9 @@ window.CENARIOS['navio'] = {
         disco.rotation.y = lado > 0 ? -Math.PI / 2 : Math.PI / 2;
         navio.add(disco);
         toro(0.36, 0.05, M.madeiraEscura, lado * 4.96, PORAO_Y + 1.25, z, 0, Math.PI / 2, 0).castShadow = false;
+        // Aro externo da portinhola: do mar, o cano sai de um aro no
+        // costado, não do casco liso (o disco aceso fica só por dentro).
+        toro(0.36, 0.05, M.madeiraEscura, lado * 5.14, PORAO_Y + 1.25, z, 0, Math.PI / 2, 0).castShadow = false;
         var feixe = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.62),
           new THREE.MeshBasicMaterial({
             color: 0xffa95e, transparent: true, opacity: 0.12,

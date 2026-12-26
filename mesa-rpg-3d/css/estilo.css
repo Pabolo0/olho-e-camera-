@@ -566,11 +566,17 @@ body.qualidade-baixa #form-comando {
   border-radius: 11px; color: #fff3d9; font: inherit; font-weight: 700;
   padding: 9px 16px; cursor: pointer;
 }
-#botao-chat { position: relative; }
+/* overflow visível só aqui: o badge mora no canto do botão e os
+   outros botões do HUD cortam o rótulo com reticências. O badge
+   avança 5px pra direita — dentro do gap (5–7px) da grade, nunca
+   pra fora do painel (Chat é coluna da esquerda/3ª de 4). */
+#botao-chat { position: relative; overflow: visible; }
 #chat-badge {
-  position: absolute; top: -7px; right: -7px; min-width: 19px; height: 19px;
+  position: absolute; top: -6px; right: -5px; z-index: 1;
+  min-width: 18px; height: 18px; box-sizing: border-box;
   padding: 0 5px; border-radius: 999px; background: #e0342f; color: #fff;
-  font-size: 11px; font-weight: 800; line-height: 19px; text-align: center;
+  font-size: 11px; font-weight: 800; line-height: 18px; text-align: center;
+  pointer-events: none;
 }
 #chat-badge.escondido { display: none; }
 @media (max-height: 500px) {

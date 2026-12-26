@@ -738,10 +738,13 @@ input[type="range"]::-moz-range-thumb {
 .linha-detalhes-ficha b { color: var(--dourado); }
 .botao-entrar-mundo { font-size: 19px; padding: 18px 30px; margin-top: 24px; }
 
-/* ================= HUD do personagem ================= */
+/* ================= HUD do personagem =================
+   Botões em grade com minmax(0, 1fr) + min-width: 0: sem isso o
+   min-content do rótulo ("📜 Ficha" etc., nowrap) estourava a caixa
+   e o último botão (Menu) vazava pra fora do painel. */
 #painel-personagem {
   position: fixed; left: 16px; top: 128px; z-index: 20;
-  width: 238px; padding: 13px 16px 12px;
+  width: min(238px, calc(100vw - 24px)); padding: 13px 16px 12px;
   animation: surgir 0.5s ease both;
 }
 #hud-personagem-nome {
@@ -750,11 +753,15 @@ input[type="range"]::-moz-range-thumb {
   color: var(--dourado-claro);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-#hud-personagem-detalhe { font-size: 11.5px; color: var(--dourado); letter-spacing: 0.05em; margin: 2px 0 10px; }
-#hud-pv-linha { display: flex; align-items: center; gap: 8px; }
+#hud-personagem-detalhe {
+  font-size: 11.5px; color: var(--dourado); letter-spacing: 0.05em;
+  margin: 2px 0 10px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+#hud-pv-linha { display: flex; align-items: center; gap: 8px; min-width: 0; }
 #hud-pv-rotulo { font-size: 10px; font-weight: 800; letter-spacing: 0.14em; color: var(--vermelho); }
 #hud-pv-trilha {
-  flex: 1; height: 13px; border-radius: 99px; overflow: hidden;
+  flex: 1; min-width: 0; height: 13px; border-radius: 99px; overflow: hidden;
   background: rgba(0,0,0,0.55);
   border: 1px solid rgba(245,230,200,0.25);
   box-shadow: inset 0 2px 5px rgba(0,0,0,0.7);
@@ -766,15 +773,21 @@ input[type="range"]::-moz-range-thumb {
   transition: width 0.45s ease;
 }
 #hud-pv-texto { font-size: 12.5px; font-weight: 800; color: var(--dourado-claro); white-space: nowrap; }
-#hud-personagem-botoes { display: flex; gap: 7px; margin-top: 11px; }
+/* 2×2: Ficha/Dados em cima, Chat/Menu embaixo — cada botão com
+   ~metade da caixa, rótulo inteiro sem vazar em nenhuma largura */
+#hud-personagem-botoes {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px; margin-top: 11px;
+}
 #hud-personagem-botoes button {
-  flex: 1; appearance: none; cursor: pointer;
+  min-width: 0; appearance: none; cursor: pointer;
   border: 1px solid rgba(245,230,200,0.24);
   background: rgba(255,255,255,0.06);
   color: var(--creme);
   font-family: inherit; font-size: 12.5px; font-weight: 700;
-  padding: 8px 4px; border-radius: 11px;
+  padding: 8px 6px; border-radius: 11px;
   transition: all 0.14s ease; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis;
 }
 #hud-personagem-botoes button:hover {
   background: rgba(152,20,21,0.55); border-color: rgba(224,52,47,0.7);
@@ -935,7 +948,7 @@ input[type="range"]::-moz-range-thumb {
   .grade-sistemas { grid-template-columns: 1fr; }
   .grade-sliders, .grade-cores { grid-template-columns: 1fr; gap: 4px; }
   .grade-cards { grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); }
-  #painel-personagem { left: 10px; top: 104px; width: 206px; padding: 11px 13px 10px; }
+  #painel-personagem { left: 10px; top: 104px; width: min(206px, calc(100vw - 20px)); padding: 11px 13px 10px; }
   #hud-personagem-nome { font-size: 16px; }
   #rolador-dados { right: 10px; bottom: 150px; width: min(272px, calc(100vw - 20px)); }
   .campo-codigo { font-size: 25px; }
@@ -975,18 +988,19 @@ input[type="range"]::-moz-range-thumb {
   letter-spacing: 0.02em; min-height: 16px;
 }
 
-#hud-qualidade-linha { display: flex; gap: 7px; margin-top: 7px; }
+#hud-qualidade-linha { display: flex; gap: 7px; margin-top: 7px; min-width: 0; }
 #hud-qualidade-linha button {
-  appearance: none; cursor: pointer;
+  min-width: 0; appearance: none; cursor: pointer;
   border: 1px solid rgba(245,230,200,0.2);
   background: rgba(255,255,255,0.04);
   color: var(--creme-fraco);
   font-family: inherit; font-size: 11.5px; font-weight: 600;
   padding: 6px 8px; border-radius: 10px;
   transition: all 0.14s ease; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis;
 }
-#botao-qualidade-hud { flex: 1; }
-#botao-tela-cheia-hud { flex: none; width: 38px; font-size: 14px; }
+#botao-qualidade-hud { flex: 1 1 auto; }
+#botao-tela-cheia-hud { flex: 0 0 38px; width: 38px; font-size: 14px; }
 #hud-qualidade-linha button:hover {
   background: rgba(152,20,21,0.55); border-color: rgba(224,52,47,0.7);
   color: var(--creme);
@@ -1026,7 +1040,7 @@ body.qualidade-baixa .tela-overlay {
   #painel-personagem {
     left: max(10px, env(safe-area-inset-left));
     top: calc(max(8px, env(safe-area-inset-top)) + 52px);
-    width: 218px; padding: 10px 12px 9px;
+    width: min(218px, calc(100vw - 20px)); padding: 10px 12px 9px;
   }
   #hud-personagem-nome { font-size: 16px; }
   #hud-personagem-detalhe { font-size: 10.5px; margin: 1px 0 7px; }
@@ -1117,7 +1131,21 @@ body.qualidade-baixa .tela-overlay {
   .atributo-final { font-size: 28px; }
   .grade-atributos-ficha { grid-template-columns: repeat(6, 1fr); }
   .lista-pericias-ficha { grid-template-columns: 1fr 1fr; }
-  #painel-personagem { top: calc(max(8px, env(safe-area-inset-top)) + 50px); }
+  /* celular deitado: altura é o recurso escasso — os 4 botões voltam
+     pra uma linha só (painel um tico mais largo, fonte menor) e as
+     linhas Mestre/Qualidade encolhem junto */
+  #painel-personagem {
+    top: calc(max(8px, env(safe-area-inset-top)) + 50px);
+    width: min(252px, calc(100vw - 20px));
+  }
+  #hud-personagem-botoes {
+    grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px;
+    margin-top: 8px;
+  }
+  #hud-personagem-botoes button {
+    font-size: 11px; padding: 6px 1px; min-height: 34px;
+  }
+  #hud-qualidade-linha button { min-height: 32px; }
   #rolador-dados { bottom: 100px; max-height: calc(100dvh - 118px); }
   #dados-resultado { font-size: 40px; min-height: 46px; }
 }

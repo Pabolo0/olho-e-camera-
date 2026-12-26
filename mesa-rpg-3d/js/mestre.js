@@ -10,7 +10,7 @@
    aoEntrarMundo(), aoVoltarMenu(), receberProps(lista),
    propColocado(prop), propApagado(id), propsLimpos(),
    receberAcao(msg), fecharPainel(), painelAberto(),
-   desarmarColocacao(), limparPropsLocal(), TIPOS_PROP,
+   desarmarColocacao(), ferramentaProp(), limparPropsLocal(), TIPOS_PROP,
    calcularEncontro, aplicarAcaoFicha }.
    Ganchos (js/app.js): { cena, camera, canvas, avisar(texto),
    cenarioAtual(), grupoCenario(), alturaSolo(x,z,yRef),
@@ -1007,13 +1007,34 @@
     return null;
   }
 
+  /* A ferramenta de prop/apagar só existe com o painel do mestre
+     ABERTO na aba Props. Fechar o painel, trocar de aba, sair do
+     espectador, trocar de cenário ou apertar Esc desarma (ver
+     fecharPainel/mostrarAba/desarmarColocacao e o núcleo em
+     js/app.js) — nada de anel de prévia ou clique colocando prop
+     com o painel fechado. */
+  function ferramentaAtiva() {
+    return !!(tipoSelecionado && painelAbertoFlag &&
+      abaAtual === 'props' && podeMestre() && noMundo());
+  }
+  /* tira o anel de prévia da cena de verdade (não só esconde) */
+  function descartarMarcador() {
+    if (!marcador) return;
+    if (marcador.parent) marcador.parent.remove(marcador);
+    marcador.traverse(function (obj) {
+      if (obj.geometry) obj.geometry.dispose();
+      if (obj.material) obj.material.dispose();
+    });
+    marcador = null;
+  }
+
   function atualizarMarcador(e) {
-    var m = garantirMarcador();
-    if (!m) return;
-    if (!tipoSelecionado || tipoSelecionado === 'apagar' || !podeMestre()) {
-      m.visible = false;
+    if (!ferramentaAtiva() || tipoSelecionado === 'apagar') {
+      descartarMarcador();
       return;
     }
+    var m = garantirMarcador();
+    if (!m) return;
     var ponto = pontoNoChao(e, true);
     if (!ponto) { m.visible = false; return; }
     var def = definicaoProp(tipoSelecionado);
@@ -1025,6 +1046,12 @@
   }
 
   function selecionarTipo(tipo) {
+    /* só arma com o painel aberto na aba Props; fora disso, desarma */
+    if (!painelAbertoFlag || abaAtual !== 'props' ||
+        !podeMestre() || !noMundo()) {
+      desarmarColocacao();
+      return;
+    }
     tipoSelecionado = tipoSelecionado === tipo ? null : tipo;
     if (tipoSelecionado && tipoSelecionado !== 'apagar' &&
         ganchos && ganchos.posicaoCamera) {
@@ -1033,8 +1060,9 @@
       rotProximo = ganchos.posicaoCamera().yaw;
     }
     atualizarPaleta();
-    var m = garantirMarcador();
-    if (m && !tipoSelecionado) m.visible = false;
+    if (!tipoSelecionado || tipoSelecionado === 'apagar') {
+      descartarMarcador(); // sem prévia no modo apagar/desarmado
+    }
     if (tipoSelecionado === 'apagar') {
       avisar('🗑️ Modo apagar: clica num prop para remover. Esc sai.');
     } else if (tipoSelecionado) {
@@ -1044,15 +1072,18 @@
     }
   }
   function desarmarColocacao() {
-    if (!tipoSelecionado) return false;
+    var estavaArmado = !!tipoSelecionado;
     tipoSelecionado = null;
+    cliqueCanvas = null;
+    descartarMarcador();
     atualizarPaleta();
-    if (marcador) marcador.visible = false;
-    return true;
+    return estavaArmado;
   }
   function girarProximoProp() {
+    if (!ferramentaAtiva() || tipoSelecionado === 'apagar') return;
     rotProximo += Math.PI / 4;
     atualizarRotuloGirar();
+    if (marcador && marcador.visible) marcador.rotation.y = rotProximo;
   }
 
   function ligarColocacao() {
@@ -1063,6 +1094,7 @@
     });
     canvas.addEventListener('pointermove', function (e) {
       if (!tipoSelecionado || e.pointerType === 'touch') return;
+      if (!ferramentaAtiva()) { desarmarColocacao(); return; }
       var agora = performance.now();
       if (agora - ultimoMovimentoMarcador < 40) return;
       ultimoMovimentoMarcador = agora;
@@ -1072,7 +1104,12 @@
       var clique = cliqueCanvas;
       cliqueCanvas = null;
       if (!clique || clique.id !== e.pointerId) return;
-      if (!tipoSelecionado || !podeMestre() || !noMundo()) return;
+      /* garantia final: sem painel aberto na aba Props, clique no
+         chão nunca coloca nem apaga prop — e desarma o resíduo */
+      if (!ferramentaAtiva()) {
+        if (tipoSelecionado) desarmarColocacao();
+        return;
+      }
       /* arrasto gira a câmera; só clique/toque curto coloca/apaga */
       var dist = Math.hypot(e.clientX - clique.x, e.clientY - clique.y);
       if (dist > 7 || performance.now() - clique.tempo > 600) return;
@@ -1104,18 +1141,23 @@
       colocarProp(dados);
     });
     window.addEventListener('keydown', function (e) {
+      if (!noMundo() || !podeMestre()) return;
+      /* Esc cancela a ferramenta sempre — inclusive digitando no texto
+         da placa (o núcleo tira o foco do campo no mesmo Esc) */
+      if (e.code === 'Escape' && tipoSelecionado) {
+        desarmarColocacao();
+        return;
+      }
       var ativo = document.activeElement;
       if (ativo && (ativo.tagName === 'INPUT' || ativo.tagName === 'TEXTAREA' ||
           ativo.tagName === 'SELECT' || ativo.isContentEditable)) return;
-      if (!noMundo() || !podeMestre()) return;
       var ficha = $('painel-ficha');
       if (ficha && !ficha.classList.contains('escondido')) return;
-      if (e.code === 'KeyR' && tipoSelecionado &&
+      if (e.code === 'KeyR' && ferramentaAtiva() &&
           tipoSelecionado !== 'apagar' && !e.repeat) {
         girarProximoProp();
-        if (marcador && marcador.visible) marcador.rotation.y = rotProximo;
-      } else if (e.code === 'Escape') {
-        if (!desarmarColocacao() && painelAbertoFlag) fecharPainel();
+      } else if (e.code === 'Escape' && painelAbertoFlag) {
+        fecharPainel();
       }
     });
   }
@@ -1123,6 +1165,9 @@
   /* ================= painel do mestre ================= */
   function abrirPainel() {
     if (!podeMestre() || !noMundo()) return;
+    /* reabrir nunca rearma prop sozinho: se a aba não é Props (ou sobrou
+       resíduo de antes), a ferramenta nasce desarmada */
+    if (abaAtual !== 'props') desarmarColocacao();
     painelAbertoFlag = true;
     var painel = $('painel-mestre');
     if (painel) painel.classList.remove('escondido');
@@ -1133,6 +1178,7 @@
     atualizarCalculadora();
   }
   function fecharPainel() {
+    desarmarColocacao(); // fechar o painel cancela prop/apagar + prévia
     painelAbertoFlag = false;
     var painel = $('painel-mestre');
     if (painel) painel.classList.add('escondido');
@@ -1143,6 +1189,7 @@
     if (painelAbertoFlag) fecharPainel(); else abrirPainel();
   }
   function mostrarAba(aba) {
+    if (aba !== 'props') desarmarColocacao(); // sair da aba Props cancela
     abaAtual = aba;
     Array.prototype.forEach.call(
       document.querySelectorAll('#mestre-abas button'), function (b) {
@@ -1653,6 +1700,7 @@
     atualizar: animarProps,
     colisores: function () { return colisoresCache; },
     aoTrocarCenario: function () {
+      desarmarColocacao(); // cenário novo não herda ferramenta pendente
       atualizarVisibilidadeProps();
       if (painelAbertoFlag) atualizarListaJogadores();
     },
@@ -1660,6 +1708,10 @@
        aparece/some, painel fecha se perdeu o poder */
     atualizarPermissao: function () {
       atualizarVisibilidadeProps();
+      /* ferramenta só vive com painel aberto na aba Props (entrar no
+         espectador com painel fechado, perder o cargo etc. desarma;
+         sair do espectador desarma no núcleo, js/app.js) */
+      if (!painelAbertoFlag || abaAtual !== 'props') desarmarColocacao();
       if (!podeMestre()) {
         fecharPainel();
         desarmarColocacao();
@@ -1670,6 +1722,7 @@
       }
     },
     aoEntrarMundo: function () {
+      if (!painelAbertoFlag || abaAtual !== 'props') desarmarColocacao();
       if (painelAbertoFlag) atualizarListaJogadores();
     },
     aoVoltarMenu: function () {
@@ -1703,6 +1756,10 @@
     fecharPainel: fecharPainel,
     painelAberto: function () { return painelAbertoFlag; },
     desarmarColocacao: desarmarColocacao,
+    /* tipo armado E válido agora (painel aberto na aba Props), ou null */
+    ferramentaProp: function () {
+      return ferramentaAtiva() ? tipoSelecionado : null;
+    },
     limparPropsLocal: limparPropsLocal,
     TIPOS_PROP: TIPOS_PROP,
     calcularEncontro: calcularEncontro,
