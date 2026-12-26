@@ -9,8 +9,9 @@
   var CHAVE_SALA = 'mesa-rpg-3d:sala';
   var CENARIOS = ['taberna', 'floresta', 'ilha', 'navio', 'caverna', 'cidade'];
   var ARRAY_PADRAO = [15, 14, 13, 12, 10, 8];
-  var PALETA_PELE = ['#f6d7b8', '#f0c297', '#e0ac7e', '#c68863', '#9c6644', '#6f4428', '#8a9a5b', '#7a8ba8'];
-  var PALETA_CABELO = ['#1a120b', '#3a2417', '#6b4423', '#a9742f', '#d9b45b', '#b03a2e', '#8e8e93', '#e8e3d8'];
+  /* Cores NÃO são globais: cada raça/sub-raça tem a própria paleta restrita
+     em DND.APARENCIA (js/dnd-dados.js) — elfo não fica verde, meio-orc não
+     fica rosa, drow é só pele escura + cabelo branco/prateado etc. */
   var NOMES_ETAPAS = ['Nome e raça', 'Classe', 'Atributos', 'Antecedente', 'Resumo'];
 
   /* ---------------- utilidades ---------------- */
@@ -217,6 +218,9 @@
       peso: 75,
       corPele: '#f0c297',
       corCabelo: '#3a2417',
+      corOlhos: '#4a2c14',
+      estiloCabelo: 'curto',
+      barba: false,
       atributosBase: {},
       bonusEscolha: {},
       periciasClasse: [],
@@ -230,7 +234,46 @@
     etapaMaxima = 1;
   }
 
-  /* Altura/peso/cores padrão da raça + primeira sub-raça/ancestral. */
+  /* Paletas restritas da raça/sub-raça/ancestral atuais (dnd-dados.js). */
+  function paletasAtuais() {
+    var d = DND();
+    if (!d || typeof d.paletasDe !== 'function' || !rascunho) return null;
+    return d.paletasDe(rascunho.raca, rascunho.subraca, rascunho.ancestral);
+  }
+
+  /* Força pele/cabelo/olhos/estilo/barba do rascunho para dentro da paleta
+     da raça: cor fora da paleta vira a válida mais próxima (distância RGB).
+     É o que roda ao trocar raça/sub-raça/ancestral e na migração de save. */
+  function corrigirCoresRascunho() {
+    var d = DND();
+    if (!d || typeof d.corrigirAparencia !== 'function' || !rascunho) return;
+    var corrigido = d.corrigirAparencia(rascunho);
+    rascunho.corPele = corrigido.corPele;
+    rascunho.corCabelo = corrigido.corCabelo;
+    rascunho.corOlhos = corrigido.corOlhos;
+    rascunho.estiloCabelo = corrigido.estiloCabelo;
+    rascunho.barba = corrigido.barba;
+  }
+
+  /* Migração de personagem salvo: cor inválida para a raça (save antigo,
+     da época das paletas globais) abre corrigida para a mais próxima
+     válida, ganha corOlhos/estiloCabelo/barba se não tinha, e o save é
+     regravado já corrigido — sem apagar nenhum outro campo. */
+  function migrarPersonagem(personagem) {
+    var d = DND();
+    if (!personagem || !d || typeof d.corrigirAparencia !== 'function') {
+      return personagem;
+    }
+    var corrigido = d.corrigirAparencia(personagem);
+    if (corrigido !== personagem &&
+        JSON.stringify(corrigido) !== JSON.stringify(personagem)) {
+      guardar(CHAVE_PERSONAGEM, corrigido);
+    }
+    return corrigido;
+  }
+
+  /* Altura/peso padrão da raça + primeira sub-raça/ancestral; as cores são
+     CORRIGIDAS para a paleta da nova raça (não resetadas à força). */
   function aplicarPadroesDaRaca(manterEscolhas) {
     var raca = racaAtual();
     if (!raca) return;
@@ -244,8 +287,13 @@
     }
     rascunho.altura = raca.alturaPadrao != null ? raca.alturaPadrao : 1.75;
     rascunho.peso = raca.pesoPadrao != null ? raca.pesoPadrao : 75;
-    rascunho.corPele = corCss(raca.corPelePadrao, '#f0c297');
-    rascunho.corCabelo = corCss(raca.corCabeloPadrao, '#3a2417');
+    if (!manterEscolhas) {
+      /* troca de raça: barba volta ao padrão dela (anão/gnomo nascem de
+         barba; elfo/draconato nunca têm) */
+      var paletas = paletasAtuais();
+      if (paletas) rascunho.barba = paletas.barbaPadrao;
+    }
+    corrigirCoresRascunho();
   }
 
   /* ---------------- navegação entre telas ---------------- */
@@ -273,7 +321,8 @@
   /* ---------------- menu inicial ---------------- */
   function personagemSalvo() {
     var p = lerGuardado(CHAVE_PERSONAGEM);
-    return (p && p.nome && p.raca && p.classe) ? p : null;
+    if (!p || !p.nome || !p.raca || !p.classe) return null;
+    return migrarPersonagem(p);
   }
   function nomeRacaDe(personagem) {
     var d = DND();
@@ -368,6 +417,7 @@
   }
 
   function entrarNoMundo(personagem) {
+    personagem = migrarPersonagem(personagem);
     var sala = garantirSala();
     guardar(CHAVE_PERSONAGEM, personagem);
     guardar(CHAVE_SALA, sala);
@@ -598,13 +648,9 @@
       chip.textContent = nomeDe(item.dados, item.chave) + (bonus ? ' (' + bonus + ')' : '');
       chip.addEventListener('click', function () {
         rascunho.subraca = item.chave;
-        // sub-raça com cor própria (ex.: drow) assume o padrão dela
-        if (item.dados.corPelePadrao != null) {
-          rascunho.corPele = corCss(item.dados.corPelePadrao, rascunho.corPele);
-        }
-        if (item.dados.corCabeloPadrao != null) {
-          rascunho.corCabelo = corCss(item.dados.corCabeloPadrao, rascunho.corCabelo);
-        }
+        /* paleta muda com a sub-raça: cor que não existe nela (ex.: pele
+           clara e cabelo preto no drow) vira a válida mais próxima */
+        corrigirCoresRascunho();
         renderizarDetalhesRaca();
         renderizarAtributos();
         aplicarPrevia();
@@ -628,6 +674,7 @@
         escaparHtml(rotulo);
       chip.addEventListener('click', function () {
         rascunho.ancestral = item.chave;
+        corrigirCoresRascunho(); // escama e olhos seguem o ancestral
         renderizarDetalhesRaca();
         aplicarPrevia();
       });
@@ -645,13 +692,60 @@
     sliderPeso.value = rascunho.peso;
     atualizarRotulosSliders();
 
-    var sub = subracaAtual();
-    renderizarPaleta($('paleta-pele'), PALETA_PELE,
-      corCss(sub && sub.corPelePadrao != null ? sub.corPelePadrao : raca.corPelePadrao, '#f0c297'),
-      'corPele');
-    renderizarPaleta($('paleta-cabelo'), PALETA_CABELO,
-      corCss(sub && sub.corCabeloPadrao != null ? sub.corCabeloPadrao : raca.corCabeloPadrao, '#3a2417'),
-      'corCabelo');
+    renderizarAparencia();
+  }
+
+  /* Etapa de aparência: só as cores/estilos que a raça pode ter. */
+  function renderizarAparencia() {
+    var paletas = paletasAtuais();
+    if (!paletas) return;
+    corrigirCoresRascunho();
+
+    $('rotulo-cor-pele').textContent = paletas.semCabelo
+      ? 'Cor das escamas (ancestral)' : 'Cor da pele';
+    renderizarPaleta($('paleta-pele'), paletas.pele, paletas.corPelePadrao, 'corPele');
+
+    /* draconato não tem cabelo: some a paleta e o estilo */
+    $('cor-cabelo-area').classList.toggle('escondido', paletas.semCabelo);
+    $('estilo-cabelo-area').classList.toggle('escondido', paletas.semCabelo);
+    if (!paletas.semCabelo) {
+      renderizarPaleta($('paleta-cabelo'), paletas.cabelo,
+        paletas.corCabeloPadrao, 'corCabelo');
+      renderizarEstilosCabelo(paletas);
+    }
+    renderizarPaleta($('paleta-olhos'), paletas.olhos,
+      paletas.corOlhosPadrao, 'corOlhos');
+
+    $('aparencia-nota').textContent = paletas.semCabelo
+      ? '🐉 Draconato não tem cabelo nem barba: a escama é travada na cor do ancestral e os olhos seguem a mesma cor.'
+      : '★ = cor padrão da raça. As opções são só as cores que essa raça tem — nada de elfo verde ou meio-orc rosa.';
+
+    /* barba só onde faz sentido (humano, anão, gnomo, meio-orc, meio-elfo) */
+    $('barba-area').classList.toggle('escondido', !paletas.podeBarba);
+    var botaoBarba = $('botao-barba');
+    botaoBarba.classList.toggle('selecionado', !!rascunho.barba);
+    botaoBarba.setAttribute('aria-pressed', rascunho.barba ? 'true' : 'false');
+    botaoBarba.textContent = rascunho.barba ? '🧔 Com barba' : '🪒 Sem barba';
+  }
+
+  function renderizarEstilosCabelo(paletas) {
+    var d = DND();
+    var rotulos = (d && d.ESTILOS_CABELO) || {};
+    var chips = $('estilo-cabelo-chips');
+    chips.innerHTML = '';
+    paletas.estilosCabelo.forEach(function (estilo) {
+      var chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'chip-opcao' +
+        (rascunho.estiloCabelo === estilo ? ' selecionado' : '');
+      chip.textContent = rotulos[estilo] || estilo;
+      chip.addEventListener('click', function () {
+        rascunho.estiloCabelo = estilo;
+        renderizarAparencia();
+        aplicarPrevia();
+      });
+      chips.appendChild(chip);
+    });
   }
 
   function atualizarRotulosSliders() {
@@ -661,8 +755,9 @@
 
   function renderizarPaleta(container, cores, corPadrao, campo) {
     container.innerHTML = '';
-    var lista = [{ cor: corPadrao, padrao: true }];
-    cores.forEach(function (cor) { lista.push({ cor: cor, padrao: false }); });
+    var lista = cores.map(function (cor) {
+      return { cor: cor, padrao: cor.toLowerCase() === String(corPadrao).toLowerCase() };
+    });
     lista.forEach(function (item) {
       var botao = document.createElement('button');
       botao.type = 'button';
@@ -1119,6 +1214,7 @@
   }
 
   function personagemDoRascunho() {
+    corrigirCoresRascunho();
     return {
       nome: ($('criacao-nome').value || rascunho.nome || '').trim(),
       raca: rascunho.raca,
@@ -1132,6 +1228,9 @@
       peso: Math.round(rascunho.peso),
       corPele: rascunho.corPele,
       corCabelo: rascunho.corCabelo,
+      corOlhos: rascunho.corOlhos,
+      estiloCabelo: rascunho.estiloCabelo,
+      barba: !!rascunho.barba,
       atributosBase: JSON.parse(JSON.stringify(rascunho.atributosBase)),
       bonusEscolha: JSON.parse(JSON.stringify(rascunho.bonusEscolha || {})),
       periciasClasse: rascunho.periciasClasse.slice(),
@@ -1289,6 +1388,12 @@
       if (raca && raca.idiomas && raca.idiomas.length) {
         detalhes.push('<span><b>Idiomas:</b> ' + escaparHtml(raca.idiomas.join(', ')) + '</span>');
       }
+      var rotulosEstilo = (d && d.ESTILOS_CABELO) || {};
+      if (personagem.estiloCabelo) {
+        detalhes.push('<span><b>Cabelo:</b> ' +
+          escaparHtml(rotulosEstilo[personagem.estiloCabelo] || personagem.estiloCabelo) +
+          (personagem.barba ? ', com barba' : '') + '</span>');
+      }
       html += '<div class="secao-ficha"><div class="secao-ficha-titulo">Detalhes</div>' +
         '<div class="linha-detalhes-ficha">' + detalhes.join('') + '</div></div>';
     }
@@ -1305,8 +1410,57 @@
   var previa = {
     renderer: null, cena: null, camera: null, personagem: null,
     rotY: 0.55, arrastando: false, ultimoArrasto: 0,
-    ativo: false, raf: null, ultimoTempo: 0, tempo: 0
+    ativo: false, raf: null, ultimoTempo: 0, tempo: 0,
+    particulas: null // poeira mágica dourada (canvas 2D sobre o 3D)
   };
+
+  /* Poeira mágica: ~55 pontinhos dourados subindo e cintilando, desenhados
+     no mesmo quadro da prévia (sem loop próprio). Desliga com
+     prefers-reduced-motion. */
+  function desenharParticulas(dt) {
+    var canvas = $('previa-particulas');
+    if (!canvas || !canvas.getContext) return;
+    if (window.matchMedia &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    var largura = canvas.clientWidth, alturaPx = canvas.clientHeight;
+    if (!largura || !alturaPx) return;
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (canvas.width !== Math.round(largura * dpr) ||
+        canvas.height !== Math.round(alturaPx * dpr)) {
+      canvas.width = Math.round(largura * dpr);
+      canvas.height = Math.round(alturaPx * dpr);
+    }
+    if (!previa.particulas) {
+      previa.particulas = [];
+      for (var i = 0; i < 55; i++) {
+        previa.particulas.push({
+          x: Math.random(), y: Math.random(),
+          raio: 0.7 + Math.random() * 1.9,
+          velocidade: 0.012 + Math.random() * 0.03,
+          balanco: Math.random() * Math.PI * 2,
+          fase: Math.random() * Math.PI * 2
+        });
+      }
+    }
+    var ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, largura, alturaPx);
+    previa.particulas.forEach(function (p) {
+      p.y -= p.velocidade * dt;
+      p.balanco += dt * 0.7;
+      if (p.y < -0.02) { p.y = 1.02; p.x = Math.random(); }
+      var x = (p.x + Math.sin(p.balanco) * 0.012) * largura;
+      var y = p.y * alturaPx;
+      var brilho = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(previa.tempo * 1.6 + p.fase));
+      ctx.beginPath();
+      ctx.arc(x, y, p.raio, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(232, 201, 143, ' + brilho.toFixed(3) + ')';
+      ctx.shadowColor = 'rgba(224, 52, 47, 0.8)';
+      ctx.shadowBlur = 6;
+      ctx.fill();
+    });
+    ctx.shadowBlur = 0;
+  }
 
   function atualizarLegendaPrevia() {
     if (!rascunho) return;
@@ -1331,6 +1485,9 @@
         peso: rascunho.peso,
         corPele: rascunho.corPele,
         corCabelo: rascunho.corCabelo,
+        corOlhos: rascunho.corOlhos,
+        estiloCabelo: rascunho.estiloCabelo,
+        barba: !!rascunho.barba,
         corEscama: ancestral
           ? corCss(ancestral.cor || ancestral.corEscama || ancestral.hex, rascunho.corPele)
           : rascunho.corPele
@@ -1367,6 +1524,14 @@
     var luzDourada = new THREE.PointLight(0xe8c98f, 5, 10, 1.8);
     luzDourada.position.set(2.4, 1.1, -1.6);
     cena.add(luzDourada);
+    /* contorno (rim) frio atrás, para descolar o boneco do fundo escuro */
+    var luzContorno = new THREE.DirectionalLight(0xbfd4ff, 1.5);
+    luzContorno.position.set(-2.2, 3.2, -3.4);
+    cena.add(luzContorno);
+    /* preenchimento frontal bem suave, sem achatar as sombras */
+    var luzFrontal = new THREE.PointLight(0xfff0d8, 2.2, 9, 1.9);
+    luzFrontal.position.set(0, 1.7, 3.6);
+    cena.add(luzFrontal);
 
     // chão circular com anel vinho, tipo base de miniatura
     var chao = new THREE.Mesh(
@@ -1459,6 +1624,7 @@
     previa.camera.position.z += (distancia - previa.camera.position.z) * 0.08;
     previa.camera.lookAt(0, alturaPersonagem * 0.52, 0);
     previa.renderer.render(previa.cena, previa.camera);
+    desenharParticulas(dt);
   }
 
   function iniciarPrevia() {
@@ -1627,6 +1793,11 @@
     $('slider-peso').addEventListener('input', function () {
       rascunho.peso = parseFloat(this.value);
       atualizarRotulosSliders();
+      aplicarPrevia();
+    });
+    $('botao-barba').addEventListener('click', function () {
+      rascunho.barba = !rascunho.barba;
+      renderizarAparencia();
       aplicarPrevia();
     });
 

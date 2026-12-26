@@ -356,18 +356,37 @@
   border-radius: 20px; overflow: hidden;
   border: 1px solid rgba(232,201,143,0.32);
   background:
-    radial-gradient(ellipse 80% 55% at 50% 108%, rgba(224,52,47,0.42), transparent 65%),
-    radial-gradient(ellipse 70% 45% at 50% 0%, rgba(238,194,127,0.14), transparent 60%),
-    linear-gradient(180deg, #1c0d10 0%, #0d0507 70%);
+    radial-gradient(ellipse 85% 55% at 50% 108%, rgba(224,52,47,0.5), transparent 65%),
+    radial-gradient(ellipse 75% 48% at 50% 0%, rgba(238,194,127,0.2), transparent 62%),
+    radial-gradient(ellipse 60% 42% at 82% 22%, rgba(122,58,138,0.16), transparent 65%),
+    linear-gradient(180deg, #241016 0%, #14080b 55%, #0d0507 100%);
   box-shadow: inset 0 0 60px rgba(0,0,0,0.65), 0 16px 40px rgba(0,0,0,0.5);
+}
+/* halo dourado atrás do boneco + brilho do chão da miniatura */
+#previa-moldura::before {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background:
+    radial-gradient(circle at 50% 42%, rgba(232,201,143,0.22), transparent 46%),
+    radial-gradient(ellipse 55% 14% at 50% 88%, rgba(224,52,47,0.38), transparent 70%);
+}
+/* vinheta nas bordas, por cima do 3D e das partículas */
+#previa-moldura::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 3;
+  background: radial-gradient(ellipse 105% 90% at 50% 45%, transparent 58%, rgba(4,1,2,0.62) 100%);
+  box-shadow: inset 0 0 0 1px rgba(232,201,143,0.1);
 }
 #previa-canvas {
   position: absolute; inset: 0; width: 100%; height: 100%;
-  display: block; cursor: grab; touch-action: none;
+  display: block; cursor: grab; touch-action: none; z-index: 1;
 }
 #previa-canvas:active { cursor: grabbing; }
+/* poeira mágica (canvas 2D desenhado por js/criacao.js) */
+#previa-particulas {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  display: block; pointer-events: none; z-index: 2;
+}
 #previa-legenda {
-  position: absolute; left: 0; right: 0; bottom: 0;
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 4;
   padding: 26px 18px 14px; text-align: center; pointer-events: none;
   background: linear-gradient(180deg, transparent, rgba(5,2,3,0.82));
 }
@@ -379,7 +398,7 @@
 }
 #previa-detalhe { font-size: 12.5px; color: var(--dourado); letter-spacing: 0.08em; margin-top: 2px; }
 #previa-dica {
-  position: absolute; top: 12px; right: 14px;
+  position: absolute; top: 12px; right: 14px; z-index: 4;
   font-size: 10.5px; letter-spacing: 0.16em; text-transform: uppercase;
   color: rgba(245,230,200,0.5); pointer-events: none;
 }
@@ -433,9 +452,14 @@
 .card-opcao-detalhe b { color: var(--dourado); font-weight: 700; }
 
 /* sliders e paletas */
-.grade-sliders, .grade-cores {
+.grade-sliders {
   display: grid; grid-template-columns: 1fr 1fr; gap: 18px;
 }
+.grade-cores {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 6px 18px;
+}
+#aparencia-nota { margin: 8px 0 2px; }
 .valor-slider {
   color: var(--dourado-claro); letter-spacing: 0.02em;
   text-transform: none; font-size: 13px; margin-left: 6px;
@@ -486,6 +510,16 @@ input[type="range"]::-moz-range-thumb {
   display: flex; align-items: center; justify-content: center;
   font-size: 13px; color: rgba(255,243,217,0.95);
   text-shadow: 0 1px 4px rgba(0,0,0,0.85);
+}
+.paleta-olhos .amostra-cor::before {
+  content: ''; position: absolute; left: 50%; top: 50%;
+  width: 11px; height: 11px; border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(circle at 38% 34%, #4a4038, #100c09 68%);
+  box-shadow: 0 0 0 2px rgba(255,248,235,0.55);
+}
+.paleta-olhos .amostra-cor.padrao::after {
+  inset: auto -3px -5px auto; font-size: 11px;
 }
 
 /* perícias (checkboxes em chips) */

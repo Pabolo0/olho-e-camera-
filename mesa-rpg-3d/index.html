@@ -282,13 +282,30 @@
           </div>
 
           <div class="grade-cores">
-            <div>
-              <div class="campo-rotulo">Cor da pele / escamas</div>
+            <div id="cor-pele-area">
+              <div class="campo-rotulo" id="rotulo-cor-pele">Cor da pele</div>
               <div id="paleta-pele" class="paleta"></div>
             </div>
-            <div>
+            <div id="cor-cabelo-area">
               <div class="campo-rotulo">Cor do cabelo</div>
               <div id="paleta-cabelo" class="paleta"></div>
+            </div>
+            <div id="cor-olhos-area">
+              <div class="campo-rotulo">Cor dos olhos</div>
+              <div id="paleta-olhos" class="paleta paleta-olhos"></div>
+            </div>
+          </div>
+          <p id="aparencia-nota" class="texto-apoio"></p>
+
+          <div id="estilo-cabelo-area">
+            <div class="campo-rotulo">Estilo de cabelo</div>
+            <div id="estilo-cabelo-chips" class="linha-chips"></div>
+          </div>
+
+          <div id="barba-area" class="escondido">
+            <div class="campo-rotulo">Barba</div>
+            <div class="linha-chips">
+              <button type="button" id="botao-barba" class="chip-opcao" aria-pressed="false">🧔 Com barba</button>
             </div>
           </div>
         </div>
@@ -336,6 +353,7 @@
       <div id="criacao-coluna-previa">
         <div id="previa-moldura">
           <canvas id="previa-canvas"></canvas>
+          <canvas id="previa-particulas" aria-hidden="true"></canvas>
           <div id="previa-legenda">
             <div id="previa-nome">Aventureiro</div>
             <div id="previa-detalhe">—</div>

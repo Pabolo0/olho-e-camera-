@@ -1,7 +1,12 @@
 /* dnd-dados.js — camada de dados factuais D&D 5e + cálculo de ficha.
    Contrato: window.DND = { ATRIBUTOS, NOMES_ATRIBUTO, PERICIAS, RACAS,
-   CLASSES, ANTECEDENTES, ALINHAMENTOS, modificador, bonusProficiencia,
-   calcularFicha }.
+   CLASSES, ANTECEDENTES, ALINHAMENTOS, ESTILOS_CABELO, APARENCIA,
+   modificador, bonusProficiencia, calcularFicha, paletasDe,
+   corMaisProxima, corrigirAparencia }.
+   Aparência: paletas RESTRITAS por raça/sub-raça (pele/escama, cabelo,
+   olhos) — nenhuma cor fora da paleta da raça é válida; corrigirAparencia
+   troca cor inválida pela válida mais próxima (distância RGB). Draconato
+   não tem cabelo nem barba e a escama é travada na cor do ancestral.
    Fonte: docs/analise-dnd5e.md, Parte I (seções 1–4). Só dados factuais
    (nomes, números, listas); descrições curtas com palavras próprias.
    Sem build: script clássico, estilo ES5/var como o resto do projeto.
@@ -638,6 +643,307 @@
     bonusProficiencia: function (nivel) {
       return 2 + Math.floor((nivel - 1) / 4);
     }
+  };
+
+  /* ---------------- aparência: paletas restritas por raça ----------------
+     Cada raça (e sub-raça, quando difere) define SÓ as cores que ela pode
+     ter no D&D: pele/escama, cabelo e olhos, mais estilos de cabelo e se
+     pode ter barba. Sub-raça sobrescreve campo a campo o da raça.
+     Draconato: pele/cabelo/olhos vêm do ancestral (ver paletasDe). */
+  DND.ESTILOS_CABELO = {
+    'curto': 'Curto',
+    'longo': 'Longo',
+    'moicano': 'Moicano',
+    'preso': 'Preso',
+    'cacheado': 'Cacheado',
+    'tranca': 'Trança'
+  };
+
+  DND.APARENCIA = {
+    'humano': {
+      pele: ['#f6d7b8', '#f0c297', '#e0ac7e', '#c68863', '#9c6644', '#6f4428', '#4a2c1a'],
+      cabelo: ['#1a120b', '#3a2417', '#6b4423', '#a9742f', '#d9b45b', '#b03a2e', '#8e8e93', '#e8e3d8'],
+      olhos: ['#4a2c14', '#6b4423', '#2e5e3a', '#3a6ea5', '#7a8a99', '#1a1a1a'],
+      corOlhosPadrao: '#4a2c14',
+      estilosCabelo: ['curto', 'longo', 'moicano', 'preso', 'cacheado', 'tranca'],
+      estiloCabeloPadrao: 'curto',
+      podeBarba: true, barbaPadrao: false
+    },
+    'anao': {
+      pele: ['#f0c297', '#e8b88a', '#d9a066', '#c68642', '#b87333', '#9c6644'],
+      cabelo: ['#3a2417', '#5a3421', '#6b3a1f', '#1a120b', '#b03a2e', '#c65a2e', '#a9742f', '#8e8e93', '#d8d0c0'],
+      olhos: ['#4a2c14', '#2e5e3a', '#3a6ea5', '#7a8a99'],
+      corOlhosPadrao: '#4a2c14',
+      estilosCabelo: ['longo', 'tranca', 'preso', 'curto'],
+      estiloCabeloPadrao: 'longo',
+      podeBarba: true, barbaPadrao: true,
+      subracas: {
+        'colina': {
+          pele: ['#e8b88a', '#d9a066', '#c68642', '#b87333', '#9c6644']
+        },
+        'montanha': {
+          pele: ['#f6d7b8', '#f0c297', '#e8b88a', '#d9a066', '#c68642']
+        }
+      }
+    },
+    'elfo': {
+      pele: ['#f6e3c8', '#f0c8a0', '#e8b88a', '#d9a878', '#c9a06a'],
+      cabelo: ['#1a120b', '#3a2417', '#6b4423', '#b87333', '#d9b45b', '#c0c8cc', '#e8e3d8'],
+      olhos: ['#2e7a4a', '#3a6ea5', '#c9a24b', '#7a8a99'],
+      corOlhosPadrao: '#2e7a4a',
+      estilosCabelo: ['longo', 'preso', 'tranca', 'curto'],
+      estiloCabeloPadrao: 'longo',
+      podeBarba: false, barbaPadrao: false,
+      subracas: {
+        'alto': {
+          pele: ['#f6e3c8', '#f0e6da', '#f0c8a0', '#e8b88a', '#d9a878', '#c9a06a'],
+          cabelo: ['#1a120b', '#3a2417', '#6b4423', '#b87333', '#d9b45b', '#c0c8cc', '#e8e3d8'],
+          olhos: ['#2e7a4a', '#3a6ea5', '#c9a24b', '#7a8a99']
+        },
+        'floresta': {
+          pele: ['#e8b88a', '#d9a066', '#c98a5a', '#b87a4a', '#a06a3a'],
+          cabelo: ['#1a120b', '#3a2417', '#6b4423', '#a9742f', '#d9b45b'],
+          olhos: ['#2e7a4a', '#3a6ea5', '#c9a24b']
+        },
+        'drow': {
+          /* travado: pele negra/obsidiana ou cinza-escura, cabelo branco/prateado */
+          pele: ['#1a1a20', '#2b2b33', '#3a3a44', '#4a4a55'],
+          cabelo: ['#f2f2f2', '#e8e3d8', '#d8d8e0', '#c0c8cc'],
+          olhos: ['#b02020', '#d03030', '#8a4aa0', '#6a2a7a'],
+          corOlhosPadrao: '#b02020'
+        }
+      }
+    },
+    'halfling': {
+      pele: ['#f6d7b8', '#f0c297', '#e0ac7e', '#c68863', '#a9744f'],
+      cabelo: ['#3a2417', '#6b4423', '#1a120b', '#b03a2e', '#c65a2e', '#a9742f'],
+      olhos: ['#4a2c14', '#2e5e3a', '#3a6ea5'],
+      corOlhosPadrao: '#4a2c14',
+      estilosCabelo: ['cacheado', 'curto', 'preso'],
+      estiloCabeloPadrao: 'cacheado',
+      podeBarba: false, barbaPadrao: false
+    },
+    'gnomo': {
+      pele: ['#e0ac7e', '#c98a5a', '#b87a4a', '#9c6644', '#7a4a2a'],
+      cabelo: ['#8a5a2b', '#d9b45b', '#d8d0c0', '#e8e3d8', '#8e8e93', '#5a7a3a', '#3a6ea5', '#b03a2e'],
+      olhos: ['#3a6ea5', '#2e7a4a', '#4a2c14', '#c9a24b'],
+      corOlhosPadrao: '#3a6ea5',
+      estilosCabelo: ['cacheado', 'moicano', 'curto', 'longo', 'preso'],
+      estiloCabeloPadrao: 'cacheado',
+      podeBarba: true, barbaPadrao: true,
+      subracas: {
+        'floresta': {
+          cabelo: ['#5a7a3a', '#3a6ea5', '#d9b45b', '#d8d0c0', '#e8e3d8', '#8a5a2b', '#b03a2e']
+        },
+        'rochas': {
+          pele: ['#e0ac7e', '#c98a5a', '#b87a4a', '#9c6644', '#7a4a2a'],
+          cabelo: ['#d8d0c0', '#e8e3d8', '#8e8e93', '#d9b45b', '#8a5a2b', '#3a6ea5']
+        }
+      }
+    },
+    'meio-elfo': {
+      pele: ['#f6d7b8', '#f0c297', '#eec39a', '#e0ac7e', '#c68863', '#9c6644'],
+      cabelo: ['#1a120b', '#3a2417', '#4a2f1d', '#6b4423', '#a9742f', '#d9b45b', '#c0c8cc'],
+      olhos: ['#4a2c14', '#2e7a4a', '#3a6ea5', '#c9a24b', '#7a8a99'],
+      corOlhosPadrao: '#2e7a4a',
+      estilosCabelo: ['longo', 'curto', 'preso', 'tranca', 'cacheado'],
+      estiloCabeloPadrao: 'longo',
+      podeBarba: true, barbaPadrao: false
+    },
+    'meio-orc': {
+      /* só esverdeada / cinza-esverdeada — nada de pele humana ou rosada */
+      pele: ['#8a9a5b', '#7a8a6a', '#6f7a6a', '#6a7a5a', '#5f6f5f', '#5a6a4a'],
+      cabelo: ['#1a1a1a', '#1a120b', '#3a2417'],
+      olhos: ['#1a1a1a', '#4a2c14', '#b02020'],
+      corOlhosPadrao: '#1a1a1a',
+      estilosCabelo: ['preso', 'curto', 'moicano', 'tranca'],
+      estiloCabeloPadrao: 'preso',
+      podeBarba: true, barbaPadrao: false
+    },
+    'draconato': {
+      /* sem cabelo/barba; escama e olhos derivados do ancestral em paletasDe */
+      pele: [], cabelo: [], olhos: [],
+      corOlhosPadrao: null,
+      estilosCabelo: [],
+      estiloCabeloPadrao: null,
+      podeBarba: false, barbaPadrao: false,
+      semCabelo: true
+    },
+    'tiefling': {
+      pele: ['#d98a6a', '#c96a4a', '#b0503c', '#9c3a2e', '#7a2a22', '#f0c297', '#e0ac7e'],
+      cabelo: ['#1f1420', '#1a120b', '#2a1a3a', '#1a2a4a', '#4a1a2a'],
+      olhos: ['#c02020', '#c9a24b', '#e07a20'],
+      corOlhosPadrao: '#c02020',
+      estilosCabelo: ['longo', 'curto', 'preso', 'moicano', 'tranca'],
+      estiloCabeloPadrao: 'longo',
+      podeBarba: false, barbaPadrao: false
+    }
+  };
+
+  /* '#rrggbb' minúsculo a partir de número, '#rgb' ou '#rrggbb'; senão null */
+  function normalizarCor(cor) {
+    if (typeof cor === 'number' && isFinite(cor)) {
+      var hexNum = Math.max(0, Math.min(0xffffff, Math.round(cor))).toString(16);
+      while (hexNum.length < 6) hexNum = '0' + hexNum;
+      return '#' + hexNum;
+    }
+    if (typeof cor !== 'string') return null;
+    var texto = cor.trim().toLowerCase();
+    if (/^#[0-9a-f]{3}$/.test(texto)) {
+      return '#' + texto.charAt(1) + texto.charAt(1) +
+        texto.charAt(2) + texto.charAt(2) + texto.charAt(3) + texto.charAt(3);
+    }
+    return /^#[0-9a-f]{6}$/.test(texto) ? texto : null;
+  }
+
+  function rgbDe(cor) {
+    var hex = normalizarCor(cor);
+    if (!hex) return null;
+    return [
+      parseInt(hex.slice(1, 3), 16),
+      parseInt(hex.slice(3, 5), 16),
+      parseInt(hex.slice(5, 7), 16)
+    ];
+  }
+
+  /* mistura cor com alvo (0 = cor, 1 = alvo) — tons da escama p/ os olhos */
+  function misturarCor(cor, alvo, fator) {
+    var a = rgbDe(cor);
+    var b = rgbDe(alvo);
+    if (!a || !b) return normalizarCor(cor);
+    var partes = a.map(function (canal, i) {
+      var valor = Math.round(canal + (b[i] - canal) * fator).toString(16);
+      return valor.length < 2 ? '0' + valor : valor;
+    });
+    return '#' + partes.join('');
+  }
+
+  /* Cor válida mais próxima (distância RGB). Cor já na paleta fica como
+     está; cor ausente/inválida cai no padrão (ou na 1ª da paleta). */
+  DND.corMaisProxima = function (cor, paleta, padrao) {
+    var lista = (paleta || []).map(normalizarCor).filter(Boolean);
+    var padraoNorm = normalizarCor(padrao);
+    if (!lista.length) return padraoNorm;
+    var alvo = normalizarCor(cor);
+    if (!alvo) return lista.indexOf(padraoNorm) >= 0 ? padraoNorm : lista[0];
+    if (lista.indexOf(alvo) >= 0) return alvo;
+    var rgbAlvo = rgbDe(alvo);
+    var melhor = lista[0];
+    var melhorDistancia = Infinity;
+    lista.forEach(function (candidata) {
+      var rgb = rgbDe(candidata);
+      var distancia = Math.pow(rgb[0] - rgbAlvo[0], 2) +
+        Math.pow(rgb[1] - rgbAlvo[1], 2) + Math.pow(rgb[2] - rgbAlvo[2], 2);
+      if (distancia < melhorDistancia) {
+        melhorDistancia = distancia;
+        melhor = candidata;
+      }
+    });
+    return melhor;
+  };
+
+  /* Paletas efetivas de raça/sub-raça/ancestral, com padrões resolvidos.
+     Draconato: escama travada na cor exata do ancestral, sem cabelo, e
+     olhos em tons (claro/base/escuro) dessa mesma cor metálica/cromática. */
+  DND.paletasDe = function (racaChave, subracaChave, ancestralChave) {
+    var raca = DND.RACAS[racaChave];
+    if (!raca) return null;
+    var base = DND.APARENCIA[racaChave] || {};
+    var sub = (base.subracas && subracaChave && base.subracas[subracaChave]) || {};
+    var dadosSub = (raca.subracas && subracaChave && raca.subracas[subracaChave]) || null;
+
+    function campo(nome, reserva) {
+      if (sub[nome] != null) return sub[nome];
+      if (base[nome] != null) return base[nome];
+      return reserva;
+    }
+
+    var paletas = {
+      pele: (campo('pele', []) || []).slice(),
+      cabelo: (campo('cabelo', []) || []).slice(),
+      olhos: (campo('olhos', []) || []).slice(),
+      estilosCabelo: (campo('estilosCabelo', ['curto']) || []).slice(),
+      estiloCabeloPadrao: campo('estiloCabeloPadrao', 'curto'),
+      podeBarba: !!campo('podeBarba', false),
+      barbaPadrao: !!campo('barbaPadrao', false),
+      semCabelo: !!campo('semCabelo', false),
+      corPelePadrao: normalizarCor(
+        (dadosSub && dadosSub.corPelePadrao != null)
+          ? dadosSub.corPelePadrao : raca.corPelePadrao),
+      corCabeloPadrao: normalizarCor(
+        (dadosSub && dadosSub.corCabeloPadrao != null)
+          ? dadosSub.corCabeloPadrao : raca.corCabeloPadrao),
+      corOlhosPadrao: normalizarCor(campo('corOlhosPadrao', null))
+    };
+
+    if (racaChave === 'draconato' && raca.ancestrais) {
+      var chaveAncestral = (ancestralChave && raca.ancestrais[ancestralChave])
+        ? ancestralChave : Object.keys(raca.ancestrais)[0];
+      var corAncestral = normalizarCor(raca.ancestrais[chaveAncestral].cor);
+      paletas.pele = [corAncestral];
+      paletas.cabelo = [];
+      paletas.olhos = [
+        misturarCor(corAncestral, '#ffffff', 0.45),
+        corAncestral,
+        misturarCor(corAncestral, '#000000', 0.35)
+      ];
+      paletas.corPelePadrao = corAncestral;
+      paletas.corOlhosPadrao = paletas.olhos[0];
+      paletas.semCabelo = true;
+      paletas.estilosCabelo = [];
+      paletas.estiloCabeloPadrao = null;
+      paletas.podeBarba = false;
+      paletas.barbaPadrao = false;
+    }
+
+    /* padrão sempre dentro da própria paleta */
+    paletas.corPelePadrao = DND.corMaisProxima(
+      paletas.corPelePadrao, paletas.pele, paletas.pele[0]);
+    if (paletas.cabelo.length) {
+      paletas.corCabeloPadrao = DND.corMaisProxima(
+        paletas.corCabeloPadrao, paletas.cabelo, paletas.cabelo[0]);
+    }
+    if (paletas.olhos.length && !paletas.corOlhosPadrao) {
+      paletas.corOlhosPadrao = paletas.olhos[0];
+    }
+    return paletas;
+  };
+
+  /* Corrige a aparência de um personagem (rascunho ou save antigo) para
+     as paletas da raça dele, sem mexer no resto. Devolve cópia rasa;
+     raça desconhecida devolve o personagem como veio. */
+  DND.corrigirAparencia = function (personagem) {
+    if (!personagem || !DND.RACAS[personagem.raca]) return personagem;
+    var paletas = DND.paletasDe(
+      personagem.raca, personagem.subraca, personagem.ancestral);
+    if (!paletas) return personagem;
+    var corrigido = {};
+    Object.keys(personagem).forEach(function (chave) {
+      corrigido[chave] = personagem[chave];
+    });
+    corrigido.corPele = DND.corMaisProxima(
+      personagem.corPele, paletas.pele, paletas.corPelePadrao);
+    corrigido.corOlhos = personagem.corOlhos
+      ? DND.corMaisProxima(personagem.corOlhos, paletas.olhos, paletas.corOlhosPadrao)
+      : paletas.corOlhosPadrao;
+    if (paletas.semCabelo) {
+      /* crista/chifres usam corCabelo no boneco: mantém uma cor válida */
+      corrigido.corCabelo = normalizarCor(personagem.corCabelo) ||
+        paletas.corCabeloPadrao;
+      corrigido.estiloCabelo = null;
+      corrigido.barba = false;
+    } else {
+      corrigido.corCabelo = DND.corMaisProxima(
+        personagem.corCabelo, paletas.cabelo, paletas.corCabeloPadrao);
+      corrigido.estiloCabelo =
+        paletas.estilosCabelo.indexOf(personagem.estiloCabelo) >= 0
+          ? personagem.estiloCabelo : paletas.estiloCabeloPadrao;
+      corrigido.barba = paletas.podeBarba
+        ? (typeof personagem.barba === 'boolean'
+          ? personagem.barba : paletas.barbaPadrao)
+        : false;
+    }
+    return corrigido;
   };
 
   /* ---------------- cálculo da ficha ----------------

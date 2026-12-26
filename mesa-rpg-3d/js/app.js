@@ -618,6 +618,11 @@
       estado = 'mundo';
       teclas = {};
       if (personagemSalvo && personagem.aplicarAparencia) {
+        /* migração: save antigo com cor fora da paleta da raça entra no
+           mundo já corrigido para a cor válida mais próxima */
+        if (window.DND && typeof window.DND.corrigirAparencia === 'function') {
+          personagemSalvo = window.DND.corrigirAparencia(personagemSalvo);
+        }
         var ancestral = null;
         if (personagemSalvo.ancestral && window.DND &&
             window.DND.RACAS.draconato.ancestrais[personagemSalvo.ancestral]) {
@@ -632,6 +637,9 @@
           peso: personagemSalvo.peso,
           corPele: personagemSalvo.corPele,
           corCabelo: personagemSalvo.corCabelo,
+          corOlhos: personagemSalvo.corOlhos,
+          estiloCabelo: personagemSalvo.estiloCabelo,
+          barba: personagemSalvo.barba,
           corEscama: ancestral
         });
         alturaOlho = 1.4 * limitar((personagemSalvo.altura || 1.7) / 1.7, 0.55, 1.3);
