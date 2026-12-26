@@ -1,5 +1,15 @@
 name = "mesa-rpg-3d"
+main = "worker-mesa.js"
 compatibility_date = "2026-12-26"
 
 [assets]
 directory = "./mesa-rpg-3d"
+binding = "ASSETS"
+
+[[durable_objects.bindings]]
+name = "SALAS"
+class_name = "SalaMesa"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["SalaMesa"]

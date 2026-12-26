@@ -1,4 +1,4 @@
-/* app.js — núcleo da Mesa de RPG 3D (single player local).
+/* app.js — núcleo da Mesa de RPG 3D (solo + sala online via js/multiplayer.js).
    Cenários vêm de js/cenarios/*.js via window.CENARIOS[chave].construir(THREE, util),
    que devolve { grupo, spawn, limites, colisores, pontosInteresse?, atualizar?, ceu, neblina?,
                  alturaEm?, contem? }.
@@ -20,6 +20,8 @@
   var forcaPulo = 7.4;   // ajustado pelo modificador de FOR
   var alturaOlho = 1.4;  // alvo da câmera, proporcional à altura do personagem
   var estado = 'menu';   // 'menu' (mundo ao fundo) | 'mundo' (jogando)
+  var estadoAnimLocal = 'parado'; // parado|andar|correr|pular (multiplayer)
+  var tempoEnvioMovimento = 0;
 
   /* ---------------- DOM ---------------- */
   var canvas = document.getElementById('cena');
@@ -465,6 +467,14 @@
     personagem.grupo.rotation.y = jogador.rotY;
 
     atual = { chave: chave, nome: definicao.nome || chave, dados: dados };
+    if (window.MULTI) {
+      window.MULTI.definirCenarioLocal(chave);
+      /* mestre já online (ex.: cenário inicial escolhido na criação):
+         sincroniza o cenário da sala com onde ele realmente está */
+      if (window.MULTI.conectado() && window.MULTI.ehMestre()) {
+        window.MULTI.pedirCenario(chave);
+      }
+    }
     if (window.NPCS) window.NPCS.entrar(chave, dados);
     nomeCenarioEl.textContent = atual.nome;
     botoesCenarios.forEach(function (b) {
@@ -484,10 +494,22 @@
     return true;
   }
 
-  function trocarCenario(chave) {
+  /* origem: 'local' (botão/comando/voz) ou 'remoto' (ordem do mestre via
+     sala). Online, só o mestre troca o cenário — e a troca dele passa pelo
+     servidor, que avisa todo mundo (inclusive ele) de uma vez. */
+  function trocarCenario(chave, origem) {
     if (trocando) return;
     if (atual && atual.chave === chave) {
-      mostrarAviso('Já estamos em: ' + atual.nome + '.');
+      if (origem !== 'remoto') mostrarAviso('Já estamos em: ' + atual.nome + '.');
+      return;
+    }
+    if (origem !== 'remoto' && estado === 'mundo' &&
+        window.MULTI && window.MULTI.conectado()) {
+      if (!window.MULTI.ehMestre()) {
+        mostrarAviso('👑 Só o mestre troca o cenário da mesa. Pede pra ele no chat!');
+        return;
+      }
+      window.MULTI.pedirCenario(chave); // broadcast volta e troca aqui
       return;
     }
     trocando = true;
@@ -639,14 +661,17 @@
   var puloPedido = false;
 
   function digitando() {
-    if (document.activeElement === campoComando) return true;
+    var ativo = document.activeElement;
+    if (ativo === campoComando) return true;
+    if (ativo && (ativo.tagName === 'INPUT' || ativo.tagName === 'TEXTAREA' ||
+        ativo.isContentEditable)) return true;
     // menu/criador/ficha abertos: WASD não move o boneco
     return !!(window.CRIACAO && window.CRIACAO.estaAberto && window.CRIACAO.estaAberto());
   }
 
   window.addEventListener('keydown', function (e) {
     if (digitando()) {
-      if (e.code === 'Escape') campoComando.blur();
+      if (e.code === 'Escape' && document.activeElement) document.activeElement.blur();
       return; // enquanto digita, WASD não move o personagem
     }
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].indexOf(e.code) >= 0) {
@@ -1181,11 +1206,17 @@
       }
       if (personagemSalvo && personagemSalvo.nome) {
         mostrarAviso('⚔ Bem-vindo à mesa, ' + personagemSalvo.nome + '!' +
-          (sala && sala.codigo ? ' Sala ' + sala.codigo + ' — chama o grupo (multiplayer em breve).' : ''));
+          (sala && sala.codigo
+            ? ' Sala ' + sala.codigo + ' — manda o código pro grupo entrar junto.'
+            : ''));
+      }
+      if (window.MULTI && sala && sala.codigo) {
+        window.MULTI.conectar(sala, personagemSalvo, ficha);
       }
     },
     voltarAoMenu: function () {
       estado = 'menu';
+      if (window.MULTI) window.MULTI.desconectar();
       teclas = {};
       correrToque = false;
       if (botaoCorrerEl) {
@@ -1254,6 +1285,17 @@
       cameraOrbita.yaw += dt * 0.07; // vitrine lenta atrás do menu
     }
     personagem.animar(velocidade, tempo, jogador.noAr);
+    estadoAnimLocal = jogador.noAr ? 'pular'
+      : velocidade > 5.2 ? 'correr'
+      : velocidade > 0.35 ? 'andar' : 'parado';
+    if (window.MULTI) {
+      window.MULTI.atualizar(dt, tempo);
+      tempoEnvioMovimento += dt;
+      if (estado === 'mundo' && tempoEnvioMovimento >= 0.1) {
+        tempoEnvioMovimento = 0;
+        window.MULTI.enviarMovimento(); // ~10 Hz
+      }
+    }
 
     if (atual && typeof atual.dados.atualizar === 'function') {
       atual.dados.atualizar(tempo, dt, jogador.pos);
@@ -1310,6 +1352,39 @@
   });
   if (window.visualViewport) {
     window.visualViewport.addEventListener('resize', ajustarTela);
+  }
+
+  /* ---------------- multiplayer: ganchos do núcleo ---------------- */
+  if (window.MULTI) {
+    window.MULTI.iniciar({
+      cena: scene,
+      posicaoLocal: function () {
+        return {
+          x: jogador.pos.x, y: jogador.pos.y, z: jogador.pos.z,
+          rot: jogador.rotY,
+          cenario: atual ? atual.chave : 'taberna',
+          estado: estadoAnimLocal
+        };
+      },
+      aoCenarioRemoto: function (chave) { trocarCenario(chave, 'remoto'); },
+      aoAviso: mostrarAviso,
+      aoDado: function (msg) {
+        if (window.CRIACAO && window.CRIACAO.registrarRolagem) {
+          window.CRIACAO.registrarRolagem(msg);
+        }
+      },
+      aoExpressaoLocal: function (nome) {
+        if (personagem.definirExpressao) personagem.definirExpressao(nome, 2.4);
+      },
+      aoPapel: function (papel) {
+        var sub = document.getElementById('sub-cenario');
+        if (sub) {
+          sub.textContent = papel === 'mestre'
+            ? '👑 você comanda o cenário da mesa'
+            : 'o mestre comanda o cenário — conversa no chat 💬';
+        }
+      }
+    });
   }
 
   /* ---------------- início: taberna ---------------- */

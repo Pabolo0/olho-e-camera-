@@ -106,12 +106,39 @@
   <div id="hud-personagem-botoes">
     <button type="button" id="botao-abrir-ficha" title="Ficha do personagem (tecla F)">📜 Ficha</button>
     <button type="button" id="botao-abrir-dados" title="Rolador de dados">🎲 Dados</button>
+    <button type="button" id="botao-chat" title="Chat da mesa">💬 Chat<span id="chat-badge" class="escondido">0</span></button>
     <button type="button" id="botao-voltar-menu" title="Voltar ao menu inicial">☰ Menu</button>
   </div>
   <div id="hud-qualidade-linha">
     <button type="button" id="botao-qualidade-hud" title="Qualidade gráfica (toque para trocar)">⚙ Qualidade: Automático</button>
     <button type="button" id="botao-tela-cheia-hud" title="Tela cheia (deita o celular)" aria-label="Tela cheia">⛶</button>
   </div>
+</aside>
+
+
+<!-- Sala online: quem está na mesa -->
+<aside id="painel-sala" class="painel escondido" aria-label="Jogadores na sala">
+  <div id="sala-titulo">🗝️ Sala</div>
+  <div id="sala-status">conectando…</div>
+  <ul id="sala-jogadores"></ul>
+</aside>
+
+<!-- Chat da mesa -->
+<aside id="chat-mesa" class="painel escondido" aria-label="Chat da mesa">
+  <div class="chat-cabecalho">
+    <span class="rotulo">💬 chat da mesa</span>
+    <span id="chat-emotes">
+      <button type="button" data-expressao="feliz" title="Sorrir" aria-label="Sorrir">😊</button>
+      <button type="button" data-expressao="surpresa" title="Surpresa" aria-label="Surpresa">😲</button>
+      <button type="button" data-expressao="bravo" title="Bravo" aria-label="Bravo">😠</button>
+    </span>
+    <button type="button" id="botao-fechar-chat" aria-label="Fechar chat">✕</button>
+  </div>
+  <div id="chat-mensagens" aria-live="polite"></div>
+  <form id="form-chat" autocomplete="off">
+    <input id="campo-chat" type="text" maxlength="300" placeholder="Fala com a mesa…" aria-label="Mensagem do chat">
+    <button type="submit" id="botao-enviar-chat">Enviar</button>
+  </form>
 </aside>
 
 <!-- Painel de ficha (modal) -->
@@ -270,7 +297,7 @@
     <button type="button" id="botao-entrar-sala" class="botao-principal botao-largo">Entrar na sala</button>
 
     <div id="entrar-confirmacao" class="escondido">
-      <div class="aviso-honesto">🌐 Multiplayer em breve — por enquanto você entra sozinho nesta sala.</div>
+      <div class="aviso-honesto">🌐 Você entra na sala online com o grupo — o mestre comanda o cenário para todos.</div>
       <div class="linha-botoes centro" id="entrar-acoes"></div>
     </div>
   </div>
@@ -281,7 +308,7 @@
   <div id="criacao-cartao">
     <header id="criacao-cabecalho">
       <div>
-        <div class="rotulo">🐉 dungeons &amp; dragons 5e · nível 1</div>
+        <div class="rotulo" id="criacao-rotulo-nivel">🐉 dungeons &amp; dragons 5e · nível 1</div>
         <h2 class="titulo-tela esquerda">Monte seu aventureiro</h2>
       </div>
       <ol id="criacao-etapas">
@@ -360,6 +387,14 @@
           <div class="campo-rotulo">Classe</div>
           <div id="grade-classes" class="grade-cards"></div>
           <p id="classe-descricao" class="texto-descricao"></p>
+          <div class="campo-rotulo">Nível do personagem</div>
+          <div id="nivel-area">
+            <button type="button" id="botao-nivel-menos" aria-label="Diminuir nível">−</button>
+            <div id="nivel-valor">Nível 1</div>
+            <button type="button" id="botao-nivel-mais" aria-label="Aumentar nível">+</button>
+            <span id="nivel-info" class="texto-apoio"></span>
+          </div>
+          <div id="subclasse-area"></div>
           <div id="pericias-classe-area"></div>
           <div id="pericias-extras-area"></div>
         </div>
@@ -428,6 +463,7 @@
 <script src="js/cenarios/cidade.js"></script>
 <script src="js/criacao.js"></script>
 <script src="js/npcs.js"></script>
+<script src="js/multiplayer.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

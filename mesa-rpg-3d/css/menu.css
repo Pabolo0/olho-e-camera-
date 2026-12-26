@@ -1131,3 +1131,57 @@ body.qualidade-baixa .tela-overlay {
   #hud-personagem-botoes button { min-height: 36px; }
   .subtitulo-jogo { display: none; }
 }
+
+/* ---------- nível + subclasse (criação e ficha) ---------- */
+#nivel-area {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  margin: 4px 0 6px;
+}
+#botao-nivel-menos, #botao-nivel-mais,
+.botao-nivel-ficha, .botao-pv-ficha {
+  width: 42px; height: 42px; border-radius: 12px; cursor: pointer;
+  background: rgba(152,20,21,0.35); color: var(--creme);
+  border: 1px solid rgba(224,52,47,0.55); font-size: 22px; font-weight: 800;
+  line-height: 1;
+}
+#botao-nivel-menos:hover, #botao-nivel-mais:hover,
+.botao-nivel-ficha:hover, .botao-pv-ficha:hover { background: rgba(152,20,21,0.65); }
+#nivel-valor {
+  font-family: 'Cinzel', Georgia, serif; font-size: 22px; font-weight: 800;
+  color: #e8c98f; min-width: 104px; text-align: center;
+}
+#nivel-info { flex: 1; min-width: 160px; }
+.controles-nivel-ficha {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  margin-top: 10px;
+}
+.controles-nivel-ficha .rotulo-controle { font-weight: 700; font-size: 13px; }
+#campo-xp-ficha {
+  width: 120px; background: rgba(0,0,0,0.35); color: var(--creme);
+  border: 1px solid rgba(245,230,200,0.25); border-radius: 10px;
+  font: inherit; font-size: 16px; padding: 8px 10px;
+}
+#campo-xp-ficha:focus { outline: none; border-color: rgba(224,52,47,0.7); }
+.botao-aplicar-xp, .botao-subclasse-ficha {
+  background: rgba(255,255,255,0.06); color: var(--creme); cursor: pointer;
+  border: 1px solid rgba(245,230,200,0.25); border-radius: 10px;
+  font: inherit; font-size: 13px; font-weight: 600; padding: 8px 13px;
+}
+.botao-subclasse-ficha.selecionado {
+  background: rgba(152,20,21,0.6); border-color: rgba(232,201,143,0.8);
+  color: #fff3d9;
+}
+.barra-xp {
+  height: 10px; border-radius: 999px; overflow: hidden; margin-top: 8px;
+  background: rgba(255,255,255,0.12);
+}
+.barra-xp > div {
+  height: 100%; border-radius: 999px;
+  background: linear-gradient(90deg, #981415, #e8c98f);
+}
+.lista-caracteristicas { columns: 2; column-gap: 26px; }
+.lista-caracteristicas li { break-inside: avoid; }
+.lista-caracteristicas .nivel-caracteristica {
+  color: #e8c98f; font-weight: 700; font-size: 12px;
+}
+@media (max-width: 640px) { .lista-caracteristicas { columns: 1; } }

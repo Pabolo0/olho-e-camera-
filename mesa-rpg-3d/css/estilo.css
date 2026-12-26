@@ -516,3 +516,66 @@ body.qualidade-baixa #form-comando {
   #balao { bottom: 118px; font-size: 14px; padding: 10px 16px; }
   #aviso { bottom: 174px; font-size: 13px; }
 }
+
+/* ---------- sala online: presença + chat ---------- */
+#painel-sala {
+  position: fixed; top: 16px; left: 50%; transform: translateX(-50%);
+  z-index: 11; padding: 9px 16px 10px; max-width: min(92vw, 430px);
+  text-align: center; pointer-events: none;
+}
+#sala-titulo { font-weight: 700; font-size: 13.5px; letter-spacing: 0.04em; }
+#sala-status { font-size: 11.5px; color: var(--dourado, #e8c98f); margin-top: 1px; }
+#sala-jogadores {
+  list-style: none; display: flex; flex-wrap: wrap; gap: 4px 12px;
+  justify-content: center; margin-top: 5px;
+  font-size: 12px; color: rgba(245,230,200,0.88);
+}
+#chat-mesa {
+  position: fixed; left: 16px; bottom: 118px; z-index: 12;
+  width: min(92vw, 360px); padding: 12px 14px;
+  display: flex; flex-direction: column; gap: 8px;
+}
+#chat-mesa.escondido, #painel-sala.escondido { display: none; }
+.chat-cabecalho { display: flex; align-items: center; gap: 8px; }
+.chat-cabecalho .rotulo { flex: 1; }
+#chat-emotes button, #botao-fechar-chat {
+  background: rgba(255,255,255,0.06); border: 1px solid rgba(245,230,200,0.18);
+  border-radius: 9px; color: var(--creme); font-size: 15px;
+  padding: 3px 8px; cursor: pointer;
+}
+#chat-emotes button:hover { background: rgba(152,20,21,0.55); }
+#chat-mensagens {
+  height: 168px; overflow-y: auto; display: flex; flex-direction: column;
+  gap: 5px; font-size: 13.5px; line-height: 1.4; padding-right: 4px;
+  -webkit-user-select: text; user-select: text;
+}
+.chat-linha { word-break: break-word; }
+.chat-linha strong { color: #e8c98f; }
+.chat-linha.eu strong { color: #ff8a80; }
+.chat-linha.sistema { color: rgba(245,230,200,0.62); font-style: italic; font-size: 12.5px; }
+.chat-linha.dado { color: #ffe9b8; font-weight: 600; }
+#form-chat { display: flex; gap: 8px; }
+#campo-chat {
+  flex: 1; min-width: 0; background: rgba(0,0,0,0.35);
+  border: 1px solid rgba(245,230,200,0.22); border-radius: 11px;
+  color: var(--creme); font: inherit; font-size: 16px; padding: 9px 12px;
+}
+#campo-chat:focus { outline: none; border-color: rgba(224,52,47,0.7); }
+#botao-enviar-chat {
+  background: linear-gradient(180deg, #c01f22, #981415); border: none;
+  border-radius: 11px; color: #fff3d9; font: inherit; font-weight: 700;
+  padding: 9px 16px; cursor: pointer;
+}
+#botao-chat { position: relative; }
+#chat-badge {
+  position: absolute; top: -7px; right: -7px; min-width: 19px; height: 19px;
+  padding: 0 5px; border-radius: 999px; background: #e0342f; color: #fff;
+  font-size: 11px; font-weight: 800; line-height: 19px; text-align: center;
+}
+#chat-badge.escondido { display: none; }
+@media (max-height: 500px) {
+  #chat-mesa { bottom: 86px; width: min(70vw, 330px); }
+  #chat-mensagens { height: 96px; }
+  #painel-sala { top: 8px; padding: 6px 12px 7px; }
+  #sala-jogadores { font-size: 11px; }
+}

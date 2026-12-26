@@ -214,6 +214,8 @@
       antecedente: preferida(antecedentes, ['soldado', 'acolito', 'acólito']),
       alinhamento: 'Neutro',
       nivel: 1,
+      xp: 0,
+      subclasse: null,
       altura: 1.75,
       peso: 75,
       corPele: '#f0c297',
@@ -260,6 +262,17 @@
      válida, ganha corOlhos/estiloCabelo/barba se não tinha, e o save é
      regravado já corrigido — sem apagar nenhum outro campo. */
   function migrarPersonagem(personagem) {
+    if (personagem) {
+      /* save antigo sem nível/XP/subclasse abre como nível 1 */
+      personagem.nivel = Math.max(1, Math.min(20,
+        Math.round(Number(personagem.nivel) || 1)));
+      var d0 = DND();
+      if (personagem.xp == null) {
+        personagem.xp = (d0 && d0.XP_NIVEIS)
+          ? d0.XP_NIVEIS[personagem.nivel - 1] : 0;
+      }
+      if (personagem.subclasse === undefined) personagem.subclasse = null;
+    }
     var d = DND();
     if (!personagem || !d || typeof d.corrigirAparencia !== 'function') {
       return personagem;
@@ -340,7 +353,8 @@
     if (!salvo) { card.classList.add('escondido'); return; }
     card.classList.remove('escondido');
     $('menu-continuar-texto').textContent =
-      'Continuar como ' + salvo.nome + ' — ' + nomeRacaDe(salvo) + ' ' + nomeClasseDe(salvo);
+      'Continuar como ' + salvo.nome + ' — ' + nomeRacaDe(salvo) + ' ' +
+      nomeClasseDe(salvo) + ' · Nível ' + (salvo.nivel || 1);
   }
 
   /* ---------------- sala ---------------- */
@@ -353,12 +367,13 @@
     return codigo;
   }
   function salaPadrao() {
-    return { codigo: gerarCodigoSala(), nome: 'Mesa solo', sistema: 'dnd5e', cenario: 'taberna' };
+    return { codigo: gerarCodigoSala(), nome: 'Mesa solo', sistema: 'dnd5e', cenario: 'taberna', papel: 'mestre' };
   }
   function garantirSala() {
     if (!salaAtual) salaAtual = lerGuardado(CHAVE_SALA) || salaPadrao();
     if (CENARIOS.indexOf(salaAtual.cenario) < 0) salaAtual.cenario = 'taberna';
     if (!salaAtual.sistema) salaAtual.sistema = 'dnd5e';
+    if (salaAtual.papel !== 'jogador') salaAtual.papel = 'mestre';
     guardar(CHAVE_SALA, salaAtual);
     return salaAtual;
   }
@@ -444,6 +459,7 @@
         codigo: codigo,
         nome: nome || ('Mesa ' + codigo),
         sistema: 'dnd5e',
+        papel: 'mestre',
         cenario: chipAtivo ? chipAtivo.getAttribute('data-cenario') : 'taberna'
       };
       guardar(CHAVE_SALA, salaAtual);
@@ -510,6 +526,7 @@
         codigo: codigo,
         nome: 'Sala ' + codigo,
         sistema: 'dnd5e',
+        papel: 'jogador',
         cenario: (salaAnterior && CENARIOS.indexOf(salaAnterior.cenario) >= 0)
           ? salaAnterior.cenario : 'taberna'
       };
@@ -563,6 +580,7 @@
     renderizarRacas();
     renderizarDetalhesRaca();
     renderizarClasses();
+    renderizarNivelSubclasse();
     renderizarPericias();
     renderizarMetodo();
     renderizarPool();
@@ -806,7 +824,9 @@
         if (rascunho.classe === item.chave) return;
         rascunho.classe = item.chave;
         rascunho.periciasClasse = [];
+        rascunho.subclasse = null;
         renderizarClasses();
+        renderizarNivelSubclasse();
         renderizarPericias();
         aplicarPrevia();
         avisoCriacao('');
@@ -815,6 +835,74 @@
     });
     var atual = classeAtual();
     $('classe-descricao').textContent = atual && atual.descricao ? atual.descricao : '';
+  }
+
+  /* ----- nível e subclasse (etapa 2) ----- */
+  function infoSubclasse(classeChave) {
+    var d = DND();
+    return (d && d.SUBCLASSES && d.SUBCLASSES[classeChave]) || null;
+  }
+  function renderizarNivelSubclasse() {
+    if (!rascunho) return;
+    rascunho.nivel = Math.max(1, Math.min(20, Math.round(rascunho.nivel || 1)));
+    var d = DND();
+    $('nivel-valor').textContent = 'Nível ' + rascunho.nivel;
+    var rotulo = $('criacao-rotulo-nivel');
+    if (rotulo) {
+      rotulo.textContent = '🐉 dungeons & dragons 5e · nível ' + rascunho.nivel;
+    }
+    var info = [];
+    if (d && d.bonusProficiencia) {
+      info.push('proficiência ' + formatarMod(d.bonusProficiencia(rascunho.nivel)));
+    }
+    if (d && d.XP_NIVEIS) {
+      info.push(rascunho.nivel < 20
+        ? 'próximo nível com ' + d.XP_NIVEIS[rascunho.nivel].toLocaleString('pt-BR') + ' XP'
+        : 'nível máximo');
+    }
+    $('nivel-info').textContent = info.join(' · ');
+
+    var area = $('subclasse-area');
+    area.innerHTML = '';
+    var sub = infoSubclasse(rascunho.classe);
+    if (!sub) { rascunho.subclasse = null; atualizarLegendaPrevia(); return; }
+    var titulo = document.createElement('div');
+    titulo.className = 'campo-rotulo';
+    titulo.textContent = sub.rotulo || 'Subclasse';
+    area.appendChild(titulo);
+    if (rascunho.nivel < sub.nivel) {
+      rascunho.subclasse = null;
+      var nota = document.createElement('p');
+      nota.className = 'texto-apoio';
+      nota.textContent = 'Você escolhe no nível ' + sub.nivel +
+        ' — sobe o nível aqui em cima se quiser já escolher.';
+      area.appendChild(nota);
+    } else {
+      var valida = (sub.opcoes || []).some(function (o) {
+        return o.chave === rascunho.subclasse;
+      });
+      if (!valida) {
+        rascunho.subclasse = sub.opcoes && sub.opcoes.length
+          ? sub.opcoes[0].chave : null;
+      }
+      var linha = document.createElement('div');
+      linha.className = 'linha-chips';
+      (sub.opcoes || []).forEach(function (opcao) {
+        var chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'chip-opcao' +
+          (rascunho.subclasse === opcao.chave ? ' selecionado' : '');
+        chip.textContent = opcao.nome;
+        chip.addEventListener('click', function () {
+          rascunho.subclasse = opcao.chave;
+          renderizarNivelSubclasse();
+          avisoCriacao('');
+        });
+        linha.appendChild(chip);
+      });
+      area.appendChild(linha);
+    }
+    atualizarLegendaPrevia();
   }
 
   function todasPericias() {
@@ -1223,7 +1311,13 @@
       classe: rascunho.classe,
       antecedente: rascunho.antecedente,
       alinhamento: rascunho.alinhamento,
-      nivel: 1,
+      nivel: rascunho.nivel || 1,
+      xp: (function () {
+        var d = DND();
+        return (d && d.XP_NIVEIS)
+          ? d.XP_NIVEIS[(rascunho.nivel || 1) - 1] : 0;
+      })(),
+      subclasse: rascunho.subclasse || null,
       altura: Math.round(rascunho.altura * 100) / 100,
       peso: Math.round(rascunho.peso),
       corPele: rascunho.corPele,
@@ -1297,7 +1391,9 @@
     var nomeRacaCompleto = ficha.nomeRaca +
       (subraca && ficha.nomeRaca.indexOf(subraca) < 0 ? ' (' + subraca + ')' : '');
     var subtitulo = nomeRacaCompleto +
-      ' · ' + ficha.nomeClasse + ' · Nível ' + (personagem.nivel || 1) +
+      ' · ' + ficha.nomeClasse +
+      (ficha.nomeSubclasse ? ' (' + ficha.nomeSubclasse + ')' : '') +
+      ' · Nível ' + (personagem.nivel || 1) +
       ' · ' + nomeAntecedenteDe(personagem);
 
     var stats = [
@@ -1360,6 +1456,60 @@
         '<div class="linha-detalhes-ficha">' +
         resistencias.map(function (r) { return '<span>🛡️ ' + escaparHtml(r) + '</span>'; }).join('') +
         '</div></div>';
+    }
+
+    /* nível, XP e magia (resumo e ficha completa) */
+    if (ficha.xp != null) {
+      var xpTexto = '⭐ Nível ' + (ficha.nivel || personagem.nivel || 1) +
+        ' · ' + Number(ficha.xp).toLocaleString('pt-BR') + ' XP' +
+        (ficha.xpProximoNivel != null
+          ? ' · faltam ' + Number(ficha.faltaXp || 0).toLocaleString('pt-BR') +
+            ' XP pro nível ' + ((ficha.nivel || 1) + 1) +
+            ' (' + Number(ficha.xpProximoNivel).toLocaleString('pt-BR') + ' XP)'
+          : ' · nível máximo');
+      var fracaoXp = 1;
+      if (ficha.xpProximoNivel != null &&
+          ficha.xpProximoNivel > (ficha.xpNivelAtual || 0)) {
+        fracaoXp = Math.max(0, Math.min(1,
+          (ficha.xp - (ficha.xpNivelAtual || 0)) /
+          (ficha.xpProximoNivel - (ficha.xpNivelAtual || 0))));
+      }
+      html += '<div class="secao-ficha"><div class="secao-ficha-titulo">Nível e experiência</div>' +
+        '<div class="linha-detalhes-ficha"><span>' + escaparHtml(xpTexto) + '</span></div>' +
+        '<div class="barra-xp"><div style="width:' +
+        Math.round(fracaoXp * 100) + '%"></div></div></div>';
+    }
+    if (ficha.espacosMagia) {
+      var em = ficha.espacosMagia;
+      var partesMagia = [];
+      if (em.tipo === 'pacto') {
+        var qtdPacto = (em.espacos || []).reduce(function (a, b) { return a + b; }, 0);
+        partesMagia.push('Espaços de pacto: <b>' + qtdPacto + ' de ' +
+          em.nivelEspaco + 'º círculo</b> (recuperam em descanso curto)');
+      } else if (em.espacos && em.espacos.length) {
+        partesMagia.push('Espaços de magia: ' + em.espacos.map(function (qtd, i) {
+          return '<b>' + qtd + '</b> de ' + (i + 1) + 'º';
+        }).join(' · '));
+      }
+      if (em.truques != null) {
+        partesMagia.push('Truques conhecidos: <b>' + em.truques + '</b>');
+      }
+      if (partesMagia.length) {
+        html += '<div class="secao-ficha"><div class="secao-ficha-titulo">Magia</div>' +
+          '<div class="linha-detalhes-ficha">' +
+          partesMagia.map(function (t) { return '<span>✨ ' + t + '</span>'; }).join('') +
+          '</div></div>';
+      }
+    }
+    if (completa && ficha.caracteristicas && ficha.caracteristicas.length) {
+      html += '<div class="secao-ficha"><div class="secao-ficha-titulo">' +
+        'Características de ' + escaparHtml(ficha.nomeClasse) +
+        ' até o nível ' + (ficha.nivel || personagem.nivel || 1) + '</div>' +
+        '<ul class="lista-simples lista-caracteristicas">' +
+        ficha.caracteristicas.map(function (c) {
+          return '<li><span class="nivel-caracteristica">Nv ' + c.nivel +
+            '</span> ' + escaparHtml(c.nome) + '</li>';
+        }).join('') + '</ul></div>';
     }
 
     if (completa) {
@@ -1468,7 +1618,7 @@
     $('previa-nome').textContent = nome;
     $('previa-detalhe').textContent =
       nomeDe(racaAtual(), rascunho.raca) + ' · ' + nomeDe(classeAtual(), rascunho.classe) +
-      ' · Nível 1';
+      ' · Nível ' + (rascunho.nivel || 1);
   }
 
   var previaRacaClasse = '';
@@ -1651,26 +1801,128 @@
   }
 
   /* ================= HUD do personagem ================= */
+  function pvAtualDe(personagem, ficha) {
+    var atual = personagem && personagem.pvAtual != null
+      ? Number(personagem.pvAtual) : ficha.pvMax;
+    if (!isFinite(atual)) atual = ficha.pvMax;
+    return Math.max(0, Math.min(ficha.pvMax, Math.round(atual)));
+  }
   function mostrarHUD(personagem, ficha, sala) {
     ficha = ficha || obterFicha(personagem);
-    estadoMundo = { personagem: personagem, ficha: ficha, sala: sala || salaAtual };
+    var pvAtual = pvAtualDe(personagem, ficha);
+    personagem.pvAtual = pvAtual;
+    estadoMundo = {
+      personagem: personagem, ficha: ficha,
+      sala: sala || salaAtual, pvAtual: pvAtual
+    };
     $('hud-personagem-nome').textContent = personagem.nome;
     var detalhe = ficha.nomeRaca + ' ' + ficha.nomeClasse +
+      (ficha.nomeSubclasse ? ' (' + ficha.nomeSubclasse + ')' : '') +
       ' · Nível ' + (personagem.nivel || 1);
     if (estadoMundo.sala && estadoMundo.sala.nome) {
       detalhe += ' · ' + estadoMundo.sala.nome;
     }
     $('hud-personagem-detalhe').textContent = detalhe;
-    $('hud-pv-barra').style.width = '100%';
-    $('hud-pv-texto').textContent = ficha.pvMax + ' / ' + ficha.pvMax;
+    $('hud-pv-barra').style.width =
+      (ficha.pvMax > 0 ? Math.round(pvAtual / ficha.pvMax * 100) : 0) + '%';
+    $('hud-pv-texto').textContent = pvAtual + ' / ' + ficha.pvMax;
     $('painel-personagem').classList.remove('escondido');
   }
 
+  /* Recalcula a ficha depois de mexer nível/XP/subclasse/PV na ficha:
+     salva, atualiza HUD e avisa a sala online. */
+  function atualizarPersonagemNoMundo() {
+    if (!estadoMundo) return;
+    var personagem = estadoMundo.personagem;
+    var pvMaxAntigo = estadoMundo.ficha.pvMax;
+    var ficha = obterFicha(personagem);
+    var pvAtual = estadoMundo.pvAtual;
+    if (ficha.pvMax > pvMaxAntigo) pvAtual += ficha.pvMax - pvMaxAntigo;
+    pvAtual = Math.max(0, Math.min(ficha.pvMax, pvAtual));
+    personagem.pvAtual = pvAtual;
+    guardar(CHAVE_PERSONAGEM, personagem);
+    mostrarHUD(personagem, ficha, estadoMundo.sala);
+    if (window.MULTI) {
+      window.MULTI.enviarPersonagem(personagem);
+      window.MULTI.enviarPv(pvAtual, ficha.pvMax);
+    }
+    if (!$('painel-ficha').classList.contains('escondido')) abrirFicha();
+  }
+
+  function controlesFichaHtml(personagem, ficha) {
+    var d = DND();
+    var sub = d && d.SUBCLASSES && d.SUBCLASSES[personagem.classe];
+    var html = '<div class="secao-ficha"><div class="secao-ficha-titulo">' +
+      'Ajustar na mesa</div>';
+    html += '<div class="controles-nivel-ficha">' +
+      '<span class="rotulo-controle">Nível</span>' +
+      '<button type="button" class="botao-nivel-ficha" data-acao="nivel-menos" aria-label="Descer nível">−</button>' +
+      '<b>' + (personagem.nivel || 1) + '</b>' +
+      '<button type="button" class="botao-nivel-ficha" data-acao="nivel-mais" aria-label="Subir nível">+</button>' +
+      '<span class="rotulo-controle">XP</span>' +
+      '<input id="campo-xp-ficha" type="number" min="0" step="50" value="' +
+      Math.round(personagem.xp || 0) + '" aria-label="XP atual">' +
+      '<button type="button" class="botao-aplicar-xp" data-acao="aplicar-xp">Aplicar XP</button>' +
+      '</div>';
+    html += '<div class="controles-nivel-ficha">' +
+      '<span class="rotulo-controle">PV atual</span>' +
+      '<button type="button" class="botao-pv-ficha" data-acao="pv-menos" aria-label="Perder 1 PV">−</button>' +
+      '<b>' + estadoMundo.pvAtual + ' / ' + ficha.pvMax + '</b>' +
+      '<button type="button" class="botao-pv-ficha" data-acao="pv-mais" aria-label="Recuperar 1 PV">+</button>' +
+      '<button type="button" class="botao-aplicar-xp" data-acao="pv-cheio">Descanso (PV cheio)</button>' +
+      '</div>';
+    if (sub && (personagem.nivel || 1) >= sub.nivel) {
+      html += '<div class="controles-nivel-ficha">' +
+        '<span class="rotulo-controle">' + escaparHtml(sub.rotulo || 'Subclasse') +
+        '</span>' + (sub.opcoes || []).map(function (opcao) {
+          return '<button type="button" class="botao-subclasse-ficha' +
+            (personagem.subclasse === opcao.chave ? ' selecionado' : '') +
+            '" data-acao="subclasse" data-subclasse="' +
+            escaparHtml(opcao.chave) + '">' + escaparHtml(opcao.nome) + '</button>';
+        }).join('') + '</div>';
+    }
+    html += '</div>';
+    return html;
+  }
   function abrirFicha() {
     if (!estadoMundo) return;
     $('ficha-conteudo').innerHTML = construirFichaHtml(
-      estadoMundo.personagem, estadoMundo.ficha, true);
+      estadoMundo.personagem, estadoMundo.ficha, true) +
+      controlesFichaHtml(estadoMundo.personagem, estadoMundo.ficha);
     $('painel-ficha').classList.remove('escondido');
+    Array.prototype.forEach.call(
+      $('ficha-conteudo').querySelectorAll('[data-acao]'),
+      function (botao) {
+        botao.addEventListener('click', function () {
+          var personagem = estadoMundo.personagem;
+          var acao = botao.getAttribute('data-acao');
+          var d = DND();
+          if (acao === 'nivel-mais' || acao === 'nivel-menos') {
+            personagem.nivel = Math.max(1, Math.min(20,
+              (personagem.nivel || 1) + (acao === 'nivel-mais' ? 1 : -1)));
+            if (d && d.XP_NIVEIS) {
+              var limiar = d.XP_NIVEIS[personagem.nivel - 1];
+              if ((personagem.xp || 0) < limiar) personagem.xp = limiar;
+            }
+          } else if (acao === 'aplicar-xp') {
+            var campo = $('campo-xp-ficha');
+            var xp = Math.max(0, Math.round(Number(campo && campo.value) || 0));
+            personagem.xp = xp;
+            if (d && d.nivelPorXp) personagem.nivel = d.nivelPorXp(xp);
+          } else if (acao === 'pv-mais') {
+            estadoMundo.pvAtual = Math.min(
+              estadoMundo.ficha.pvMax, estadoMundo.pvAtual + 1);
+          } else if (acao === 'pv-menos') {
+            estadoMundo.pvAtual = Math.max(0, estadoMundo.pvAtual - 1);
+          } else if (acao === 'pv-cheio') {
+            estadoMundo.pvAtual = estadoMundo.ficha.pvMax;
+          } else if (acao === 'subclasse') {
+            personagem.subclasse = botao.getAttribute('data-subclasse');
+          }
+          atualizarPersonagemNoMundo();
+        });
+      }
+    );
   }
   function fecharFicha() {
     $('painel-ficha').classList.add('escondido');
@@ -1694,6 +1946,26 @@
     var abrir = painel.classList.contains('escondido');
     painel.classList.toggle('escondido', !abrir);
     $('botao-abrir-dados').classList.toggle('ativo', abrir);
+  }
+
+  function registrarHistoricoDado(texto) {
+    historicoDados.unshift(texto);
+    historicoDados = historicoDados.slice(0, 8);
+    var lista = $('dados-historico');
+    if (!lista) return;
+    lista.innerHTML = '';
+    historicoDados.forEach(function (registro) {
+      var item = document.createElement('li');
+      item.textContent = registro;
+      lista.appendChild(item);
+    });
+  }
+  /* rolagem que veio da sala online (js/multiplayer.js) */
+  function registrarRolagem(msg) {
+    if (!msg) return;
+    if (window.MULTI && msg.id && msg.id === window.MULTI.estado().id) return;
+    registrarHistoricoDado('🎲 ' + msg.nome + ': ' + msg.formula + ' = ' +
+      msg.resultado + (msg.detalhe ? ' (' + msg.detalhe + ')' : ''));
   }
 
   function rolarDado() {
@@ -1724,8 +1996,8 @@
       resultado.textContent = total;
       resultado.className = critico ? 'critico' : (falha ? 'falha-critica' : '');
 
-      var formula = 'd' + dadoAtual +
-        (modificador > 0 ? '+' + modificador : modificador < 0 ? '−' + Math.abs(modificador) : '');
+      var formula = '1d' + dadoAtual +
+        (modificador > 0 ? '+' + modificador : modificador < 0 ? '-' + Math.abs(modificador) : '');
       var conta = modificador === 0
         ? String(natural)
         : natural + (modificador > 0 ? '+' : '−') + Math.abs(modificador);
@@ -1733,15 +2005,10 @@
         (critico ? ' · <span class="selo-critico">★ CRÍTICO NATURAL!</span>' : '') +
         (falha ? ' · <span class="selo-falha">💀 falha crítica…</span>' : '');
 
-      historicoDados.unshift(formula + ' = ' + total + ' (' + conta + ')');
-      historicoDados = historicoDados.slice(0, 6);
-      var lista = $('dados-historico');
-      lista.innerHTML = '';
-      historicoDados.forEach(function (registro) {
-        var item = document.createElement('li');
-        item.textContent = registro;
-        lista.appendChild(item);
-      });
+      registrarHistoricoDado(formula + ' = ' + total + ' (' + conta + ')');
+      /* a mesa online vê a rolagem (o broadcast volta pra cá também,
+         mas registrarRolagem ignora a própria pra não duplicar) */
+      if (window.MULTI) window.MULTI.enviarDado(formula, total, conta);
     }, 52);
   }
 
@@ -1802,6 +2069,18 @@
       rascunho.peso = parseFloat(this.value);
       atualizarRotulosSliders();
       aplicarPrevia();
+    });
+    $('botao-nivel-menos').addEventListener('click', function () {
+      rascunho.nivel = Math.max(1, (rascunho.nivel || 1) - 1);
+      renderizarNivelSubclasse();
+      avisoCriacao('');
+      this.blur();
+    });
+    $('botao-nivel-mais').addEventListener('click', function () {
+      rascunho.nivel = Math.min(20, (rascunho.nivel || 1) + 1);
+      renderizarNivelSubclasse();
+      avisoCriacao('');
+      this.blur();
     });
     $('botao-barba').addEventListener('click', function () {
       rascunho.barba = !rascunho.barba;
@@ -1921,6 +2200,7 @@
 
   window.CRIACAO = {
     mostrarHUD: mostrarHUD,
+    registrarRolagem: registrarRolagem,
     estaAberto: estaAberto,
     abrirMenu: function () { mostrarTela('tela-menu'); },
     fecharFicha: fecharFicha

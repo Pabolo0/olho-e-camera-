@@ -1,8 +1,36 @@
 /* dnd-dados.js — camada de dados factuais D&D 5e + cálculo de ficha.
    Contrato: window.DND = { ATRIBUTOS, NOMES_ATRIBUTO, PERICIAS, RACAS,
    CLASSES, ANTECEDENTES, ALINHAMENTOS, ESTILOS_CABELO, APARENCIA,
-   modificador, bonusProficiencia, calcularFicha, paletasDe,
-   corMaisProxima, corrigirAparencia }.
+   XP_NIVEIS, SUBCLASSES, CARACTERISTICAS, ESPACOS_MAGIA,
+   TRUQUES_CONHECIDOS, modificador, bonusProficiencia, nivelPorXp,
+   subclasseDe, calcularFicha, paletasDe, corMaisProxima,
+   corrigirAparencia }.
+   Nível/XP/subclasse/magia (só nomes e números, sem descrições):
+   - XP_NIVEIS[nivel-1] = XP total mínimo daquele nível (1..20);
+     nivelPorXp(xp) devolve o maior nível cujo limiar o XP alcança.
+   - SUBCLASSES[classe] = { rotulo, nivel (marco da escolha),
+     opcoes: [{chave, nome}] }; subclasseDe(classe, chave) devolve a
+     opção {chave, nome} ou null se classe/chave não existir.
+   - CARACTERISTICAS[classe] = [{nivel, nome}] em ordem de nível
+     (inclui Incremento de Atributo e a característica genérica de
+     subclasse nos níveis em que ela concede algo).
+   - ESPACOS_MAGIA = { pleno: [20 linhas], metade: [20 linhas],
+     pacto: [20 objetos {espacos, nivelEspaco}] }; cada linha de
+     pleno/metade é a qtd. de espaços por círculo (1º..9º), sem zeros
+     no fim ([] = ainda não conjura). TRUQUES_CONHECIDOS[classe] é um
+     array de 20 (índice nivel-1) com a qtd. de truques ou null.
+   - calcularFicha aceita p.nivel (clamp 1..20), p.xp (default: limiar
+     do nível; clamp >= 0) e p.subclasse (chave ou null; inválida vira
+     null) e devolve, além dos campos antigos: nivel, xp,
+     xpNivelAtual, xpProximoNivel (null no 20), faltaXp (null no 20;
+     0 se o XP já passou do próximo limiar), subclasse, nomeSubclasse,
+     subclasseDisponivel (nivel >= marco), rotuloSubclasse,
+     caracteristicas desbloqueadas até o nível e espacosMagia
+     (null se não conjura no nível; senão {tipo, espacos, truques,
+     nivelEspaco} — nivelEspaco só tem valor no pacto do bruxo, nos
+     demais é null; no pacto, espacos tem zeros até o círculo do
+     espaço, ex.: nv11 = [0,0,0,0,3]). O nível NÃO é derivado do XP:
+     quem manda é p.nivel (use nivelPorXp na UI se quiser sincronizar).
    Aparência: paletas RESTRITAS por raça/sub-raça (pele/escama, cabelo,
    olhos) — nenhuma cor fora da paleta da raça é válida; corrigirAparencia
    troca cor inválida pela válida mais próxima (distância RGB). Draconato
@@ -645,6 +673,489 @@
     }
   };
 
+  /* ---------------- nível, XP, subclasse e magia ----------------
+     Só dados factuais (nomes, números, tabelas), sem descrição de livro. */
+
+  /* limiar de XP total de cada nível; índice = nivel - 1 */
+  DND.XP_NIVEIS = [
+    0, 300, 900, 2700, 6500, 14000, 23000, 34000, 48000, 64000,
+    85000, 100000, 120000, 140000, 165000, 195000, 225000, 265000,
+    305000, 355000
+  ];
+
+  /* maior nível (1..20) cujo limiar de XP foi alcançado */
+  DND.nivelPorXp = function (xp) {
+    var total = (typeof xp === 'number' && isFinite(xp)) ? Math.max(0, xp) : 0;
+    var nivel = 1;
+    for (var i = 0; i < DND.XP_NIVEIS.length; i++) {
+      if (total >= DND.XP_NIVEIS[i]) { nivel = i + 1; }
+    }
+    return nivel;
+  };
+
+  /* subclasses do Livro do Jogador: só o marco e os nomes das opções */
+  DND.SUBCLASSES = {
+    'barbaro': {
+      rotulo: 'Caminho Primordial', nivel: 3,
+      opcoes: [
+        { chave: 'berserker', nome: 'Berserker' },
+        { chave: 'guerreiro-totemico', nome: 'Guerreiro Totêmico' }
+      ]
+    },
+    'bardo': {
+      rotulo: 'Colégio de Bardo', nivel: 3,
+      opcoes: [
+        { chave: 'conhecimento', nome: 'Colégio do Conhecimento' },
+        { chave: 'bravura', nome: 'Colégio da Bravura' }
+      ]
+    },
+    'bruxo': {
+      rotulo: 'Patrono Transcendental', nivel: 1,
+      opcoes: [
+        { chave: 'arquifada', nome: 'A Arquifada' },
+        { chave: 'corruptor', nome: 'O Corruptor' },
+        { chave: 'grande-antigo', nome: 'O Grande Antigo' }
+      ]
+    },
+    'clerigo': {
+      rotulo: 'Domínio Divino', nivel: 1,
+      opcoes: [
+        { chave: 'conhecimento', nome: 'Conhecimento' },
+        { chave: 'vida', nome: 'Vida' },
+        { chave: 'luz', nome: 'Luz' },
+        { chave: 'natureza', nome: 'Natureza' },
+        { chave: 'tempestade', nome: 'Tempestade' },
+        { chave: 'trapaca', nome: 'Trapaça' },
+        { chave: 'guerra', nome: 'Guerra' }
+      ]
+    },
+    'druida': {
+      rotulo: 'Círculo Druídico', nivel: 2,
+      opcoes: [
+        { chave: 'terra', nome: 'Círculo da Terra' },
+        { chave: 'lua', nome: 'Círculo da Lua' }
+      ]
+    },
+    'feiticeiro': {
+      rotulo: 'Origem de Feitiçaria', nivel: 1,
+      opcoes: [
+        { chave: 'linhagem-draconica', nome: 'Linhagem Dracônica' },
+        { chave: 'magia-selvagem', nome: 'Magia Selvagem' }
+      ]
+    },
+    'guerreiro': {
+      rotulo: 'Arquétipo Marcial', nivel: 3,
+      opcoes: [
+        { chave: 'campeao', nome: 'Campeão' },
+        { chave: 'mestre-de-batalha', nome: 'Mestre de Batalha' },
+        { chave: 'cavaleiro-arcano', nome: 'Cavaleiro Arcano' }
+      ]
+    },
+    'ladino': {
+      rotulo: 'Arquétipo de Ladino', nivel: 3,
+      opcoes: [
+        { chave: 'ladrao', nome: 'Ladrão' },
+        { chave: 'assassino', nome: 'Assassino' },
+        { chave: 'trapaceiro-arcano', nome: 'Trapaceiro Arcano' }
+      ]
+    },
+    'mago': {
+      rotulo: 'Tradição Arcana', nivel: 2,
+      opcoes: [
+        { chave: 'abjuracao', nome: 'Abjuração' },
+        { chave: 'adivinhacao', nome: 'Adivinhação' },
+        { chave: 'conjuracao', nome: 'Conjuração' },
+        { chave: 'encantamento', nome: 'Encantamento' },
+        { chave: 'evocacao', nome: 'Evocação' },
+        { chave: 'ilusao', nome: 'Ilusão' },
+        { chave: 'necromancia', nome: 'Necromancia' },
+        { chave: 'transmutacao', nome: 'Transmutação' }
+      ]
+    },
+    'monge': {
+      rotulo: 'Tradição Monástica', nivel: 3,
+      opcoes: [
+        { chave: 'mao-aberta', nome: 'Caminho da Mão Aberta' },
+        { chave: 'sombra', nome: 'Caminho da Sombra' },
+        { chave: 'quatro-elementos', nome: 'Caminho dos Quatro Elementos' }
+      ]
+    },
+    'paladino': {
+      rotulo: 'Juramento Sagrado', nivel: 3,
+      opcoes: [
+        { chave: 'devocao', nome: 'Juramento de Devoção' },
+        { chave: 'anciaos', nome: 'Juramento dos Anciões' },
+        { chave: 'vinganca', nome: 'Juramento de Vingança' }
+      ]
+    },
+    'patrulheiro': {
+      rotulo: 'Arquétipo de Patrulheiro', nivel: 3,
+      opcoes: [
+        { chave: 'cacador', nome: 'Caçador' },
+        { chave: 'mestre-das-feras', nome: 'Mestre das Feras' }
+      ]
+    }
+  };
+
+  /* opção de subclasse {chave, nome} (cópia) ou null se não existir */
+  DND.subclasseDe = function (classeChave, subclasseChave) {
+    var grupo = DND.SUBCLASSES[classeChave];
+    if (!grupo || !subclasseChave) return null;
+    for (var i = 0; i < grupo.opcoes.length; i++) {
+      if (grupo.opcoes[i].chave === subclasseChave) {
+        return { chave: grupo.opcoes[i].chave, nome: grupo.opcoes[i].nome };
+      }
+    }
+    return null;
+  };
+
+  /* características de classe por nível, só nomes. Inclui Incremento de
+     Atributo (4, 8, 12, 16, 19; guerreiro +6 e +14; ladino +10) e a
+     característica genérica de subclasse nos níveis em que ela concede
+     algo. Escalas de dado/uso aparecem só quando a tabela da classe
+     nomeia a característica de novo naquele nível. */
+  function listaCarac(pares) {
+    return pares.map(function (par) {
+      return { nivel: par[0], nome: par[1] };
+    });
+  }
+
+  DND.CARACTERISTICAS = {
+    'barbaro': listaCarac([
+      [1, 'Fúria'], [1, 'Defesa sem Armadura'],
+      [2, 'Ataque Imprudente'], [2, 'Sentido de Perigo'],
+      [3, 'Característica de Caminho Primordial'],
+      [4, 'Incremento de Atributo'],
+      [5, 'Ataque Extra'], [5, 'Movimento Rápido'],
+      [6, 'Característica de Caminho Primordial'],
+      [7, 'Instinto Selvagem'],
+      [8, 'Incremento de Atributo'],
+      [9, 'Crítico Brutal'],
+      [10, 'Característica de Caminho Primordial'],
+      [11, 'Fúria Implacável'],
+      [12, 'Incremento de Atributo'],
+      [13, 'Crítico Brutal (2 dados)'],
+      [14, 'Característica de Caminho Primordial'],
+      [15, 'Fúria Persistente'],
+      [16, 'Incremento de Atributo'],
+      [17, 'Crítico Brutal (3 dados)'],
+      [18, 'Força Indomável'],
+      [19, 'Incremento de Atributo'],
+      [20, 'Campeão Primitivo']
+    ]),
+    'bardo': listaCarac([
+      [1, 'Conjuração'], [1, 'Inspiração de Bardo'],
+      [2, 'Faz-Tudo'], [2, 'Canção de Descanso'],
+      [3, 'Especialização'], [3, 'Característica de Colégio de Bardo'],
+      [4, 'Incremento de Atributo'],
+      [5, 'Fonte de Inspiração'],
+      [6, 'Contra-Encanto'], [6, 'Característica de Colégio de Bardo'],
+      [8, 'Incremento de Atributo'],
+      [10, 'Especialização'], [10, 'Segredos Mágicos'],
+      [12, 'Incremento de Atributo'],
+      [14, 'Característica de Colégio de Bardo'], [14, 'Segredos Mágicos'],
+      [16, 'Incremento de Atributo'],
+      [18, 'Segredos Mágicos'],
+      [19, 'Incremento de Atributo'],
+      [20, 'Inspiração Superior']
+    ]),
+    'bruxo': listaCarac([
+      [1, 'Característica de Patrono Transcendental'], [1, 'Magia de Pacto'],
+      [2, 'Invocações Místicas'],
+      [3, 'Dádiva do Pacto'],
+      [4, 'Incremento de Atributo'],
+      [6, 'Característica de Patrono Transcendental'],
+      [8, 'Incremento de Atributo'],
+      [10, 'Característica de Patrono Transcendental'],
+      [11, 'Arcano Místico (6º círculo)'],
+      [12, 'Incremento de Atributo'],
+      [13, 'Arcano Místico (7º círculo)'],
+      [14, 'Característica de Patrono Transcendental'],
+      [15, 'Arcano Místico (8º círculo)'],
+      [16, 'Incremento de Atributo'],
+      [17, 'Arcano Místico (9º círculo)'],
+      [19, 'Incremento de Atributo'],
+      [20, 'Mestre Místico']
+    ]),
+    'clerigo': listaCarac([
+      [1, 'Conjuração'], [1, 'Característica de Domínio Divino'],
+      [2, 'Canalizar Divindade'],
+      [4, 'Incremento de Atributo'],
+      [5, 'Destruir Mortos-Vivos'],
+      [6, 'Característica de Domínio Divino'],
+      [8, 'Incremento de Atributo'], [8, 'Característica de Domínio Divino'],
+      [10, 'Intervenção Divina'],
+      [12, 'Incremento de Atributo'],
+      [16, 'Incremento de Atributo'],
+      [17, 'Característica de Domínio Divino'],
+      [19, 'Incremento de Atributo'],
+      [20, 'Intervenção Divina Aprimorada']
+    ]),
+    'druida': listaCarac([
+      [1, 'Druídico'], [1, 'Conjuração'],
+      [2, 'Forma Selvagem'], [2, 'Característica de Círculo Druídico'],
+      [4, 'Incremento de Atributo'],
+      [6, 'Característica de Círculo Druídico'],
+      [8, 'Incremento de Atributo'],
+      [10, 'Característica de Círculo Druídico'],
+      [12, 'Incremento de Atributo'],
+      [14, 'Característica de Círculo Druídico'],
+      [16, 'Incremento de Atributo'],
+      [18, 'Corpo Atemporal'], [18, 'Conjuração Bestial'],
+      [19, 'Incremento de Atributo'],
+      [20, 'Arquidruida']
+    ]),
+    'feiticeiro': listaCarac([
+      [1, 'Conjuração'], [1, 'Característica de Origem de Feitiçaria'],
+      [2, 'Fonte de Magia'],
+      [3, 'Metamagia'],
+      [4, 'Incremento de Atributo'],
+      [6, 'Característica de Origem de Feitiçaria'],
+      [8, 'Incremento de Atributo'],
+      [10, 'Metamagia (nova opção)'],
+      [12, 'Incremento de Atributo'],
+      [14, 'Característica de Origem de Feitiçaria'],
+      [16, 'Incremento de Atributo'],
+      [17, 'Metamagia (nova opção)'],
+      [18, 'Característica de Origem de Feitiçaria'],
+      [19, 'Incremento de Atributo'],
+      [20, 'Restauração de Feitiçaria']
+    ]),
+    'guerreiro': listaCarac([
+      [1, 'Estilo de Luta'], [1, 'Retomar Fôlego'],
+      [2, 'Surto de Ação'],
+      [3, 'Característica de Arquétipo Marcial'],
+      [4, 'Incremento de Atributo'],
+      [5, 'Ataque Extra'],
+      [6, 'Incremento de Atributo'],
+      [7, 'Característica de Arquétipo Marcial'],
+      [8, 'Incremento de Atributo'],
+      [9, 'Indomável'],
+      [10, 'Característica de Arquétipo Marcial'],
+      [11, 'Ataque Extra (2)'],
+      [12, 'Incremento de Atributo'],
+      [13, 'Indomável (2 usos)'],
+      [14, 'Incremento de Atributo'],
+      [15, 'Característica de Arquétipo Marcial'],
+      [16, 'Incremento de Atributo'],
+      [17, 'Surto de Ação (2 usos)'], [17, 'Indomável (3 usos)'],
+      [18, 'Característica de Arquétipo Marcial'],
+      [19, 'Incremento de Atributo'],
+      [20, 'Ataque Extra (3)']
+    ]),
+    'ladino': listaCarac([
+      [1, 'Especialização'], [1, 'Ataque Furtivo'], [1, 'Jargão dos Ladrões'],
+      [2, 'Ação Astuta'],
+      [3, 'Característica de Arquétipo de Ladino'],
+      [4, 'Incremento de Atributo'],
+      [5, 'Esquiva Sobrenatural'],
+      [6, 'Especialização'],
+      [7, 'Evasão'],
+      [8, 'Incremento de Atributo'],
+      [9, 'Característica de Arquétipo de Ladino'],
+      [10, 'Incremento de Atributo'],
+      [11, 'Talento Confiável'],
+      [12, 'Incremento de Atributo'],
+      [13, 'Característica de Arquétipo de Ladino'],
+      [14, 'Sentido Cego'],
+      [15, 'Mente Escorregadia'],
+      [16, 'Incremento de Atributo'],
+      [17, 'Característica de Arquétipo de Ladino'],
+      [18, 'Elusivo'],
+      [19, 'Incremento de Atributo'],
+      [20, 'Golpe de Sorte']
+    ]),
+    'mago': listaCarac([
+      [1, 'Conjuração'], [1, 'Recuperação Arcana'],
+      [2, 'Característica de Tradição Arcana'],
+      [4, 'Incremento de Atributo'],
+      [6, 'Característica de Tradição Arcana'],
+      [8, 'Incremento de Atributo'],
+      [10, 'Característica de Tradição Arcana'],
+      [12, 'Incremento de Atributo'],
+      [14, 'Característica de Tradição Arcana'],
+      [16, 'Incremento de Atributo'],
+      [18, 'Maestria de Magias'],
+      [19, 'Incremento de Atributo'],
+      [20, 'Magias Assinatura']
+    ]),
+    'monge': listaCarac([
+      [1, 'Defesa sem Armadura'], [1, 'Artes Marciais'],
+      [2, 'Ki'], [2, 'Movimento sem Armadura'],
+      [3, 'Desviar Projéteis'], [3, 'Característica de Tradição Monástica'],
+      [4, 'Queda Lenta'], [4, 'Incremento de Atributo'],
+      [5, 'Ataque Extra'], [5, 'Golpe Atordoante'],
+      [6, 'Golpes Potencializados por Ki'],
+      [6, 'Característica de Tradição Monástica'],
+      [7, 'Evasão'], [7, 'Mente Tranquila'],
+      [8, 'Incremento de Atributo'],
+      [9, 'Movimento sem Armadura (aprimorado)'],
+      [10, 'Pureza Corporal'],
+      [11, 'Característica de Tradição Monástica'],
+      [12, 'Incremento de Atributo'],
+      [13, 'Língua do Sol e da Lua'],
+      [14, 'Alma de Diamante'],
+      [15, 'Corpo Atemporal'],
+      [16, 'Incremento de Atributo'],
+      [17, 'Característica de Tradição Monástica'],
+      [18, 'Corpo Vazio'],
+      [19, 'Incremento de Atributo'],
+      [20, 'Eu Perfeito']
+    ]),
+    'paladino': listaCarac([
+      [1, 'Sentido Divino'], [1, 'Cura pelas Mãos'],
+      [2, 'Estilo de Luta'], [2, 'Conjuração'], [2, 'Destruição Divina'],
+      [3, 'Saúde Divina'], [3, 'Característica de Juramento Sagrado'],
+      [4, 'Incremento de Atributo'],
+      [5, 'Ataque Extra'],
+      [6, 'Aura de Proteção'],
+      [7, 'Característica de Juramento Sagrado'],
+      [8, 'Incremento de Atributo'],
+      [10, 'Aura de Coragem'],
+      [11, 'Destruição Divina Aprimorada'],
+      [12, 'Incremento de Atributo'],
+      [14, 'Toque Purificador'],
+      [15, 'Característica de Juramento Sagrado'],
+      [16, 'Incremento de Atributo'],
+      [18, 'Auras Aprimoradas'],
+      [19, 'Incremento de Atributo'],
+      [20, 'Característica de Juramento Sagrado']
+    ]),
+    'patrulheiro': listaCarac([
+      [1, 'Inimigo Favorito'], [1, 'Explorador Natural'],
+      [2, 'Estilo de Luta'], [2, 'Conjuração'],
+      [3, 'Característica de Arquétipo de Patrulheiro'],
+      [3, 'Consciência Primitiva'],
+      [4, 'Incremento de Atributo'],
+      [5, 'Ataque Extra'],
+      [6, 'Inimigo Favorito (aprimorado)'],
+      [6, 'Explorador Natural (aprimorado)'],
+      [7, 'Característica de Arquétipo de Patrulheiro'],
+      [8, 'Passo da Terra'], [8, 'Incremento de Atributo'],
+      [10, 'Esconder-se à Vista Plena'],
+      [10, 'Explorador Natural (aprimorado)'],
+      [11, 'Característica de Arquétipo de Patrulheiro'],
+      [12, 'Incremento de Atributo'],
+      [14, 'Desaparecer'], [14, 'Inimigo Favorito (aprimorado)'],
+      [15, 'Característica de Arquétipo de Patrulheiro'],
+      [16, 'Incremento de Atributo'],
+      [18, 'Sentidos Selvagens'],
+      [19, 'Incremento de Atributo'],
+      [20, 'Matador de Inimigos']
+    ])
+  };
+
+  /* espaços de magia por nível (índice = nivel - 1); cada linha é a
+     qtd. por círculo, do 1º ao 9º, sem zeros no fim.
+     pleno: bardo, clérigo, druida, feiticeiro, mago.
+     metade: paladino e patrulheiro (nível 1 = [] , conjura do 2º).
+     pacto: bruxo — qtd. de espaços, todos no mesmo círculo. */
+  DND.ESPACOS_MAGIA = {
+    pleno: [
+      [2],
+      [3],
+      [4, 2],
+      [4, 3],
+      [4, 3, 2],
+      [4, 3, 3],
+      [4, 3, 3, 1],
+      [4, 3, 3, 2],
+      [4, 3, 3, 3, 1],
+      [4, 3, 3, 3, 2],
+      [4, 3, 3, 3, 2, 1],
+      [4, 3, 3, 3, 2, 1],
+      [4, 3, 3, 3, 2, 1, 1],
+      [4, 3, 3, 3, 2, 1, 1],
+      [4, 3, 3, 3, 2, 1, 1, 1],
+      [4, 3, 3, 3, 2, 1, 1, 1],
+      [4, 3, 3, 3, 2, 1, 1, 1, 1],
+      [4, 3, 3, 3, 3, 1, 1, 1, 1],
+      [4, 3, 3, 3, 3, 2, 1, 1, 1],
+      [4, 3, 3, 3, 3, 2, 2, 1, 1]
+    ],
+    metade: [
+      [],
+      [2],
+      [3],
+      [3],
+      [4, 2],
+      [4, 2],
+      [4, 3],
+      [4, 3],
+      [4, 3, 2],
+      [4, 3, 2],
+      [4, 3, 3],
+      [4, 3, 3],
+      [4, 3, 3, 1],
+      [4, 3, 3, 1],
+      [4, 3, 3, 2],
+      [4, 3, 3, 2],
+      [4, 3, 3, 3, 1],
+      [4, 3, 3, 3, 1],
+      [4, 3, 3, 3, 2],
+      [4, 3, 3, 3, 2]
+    ],
+    pacto: [
+      { espacos: 1, nivelEspaco: 1 },
+      { espacos: 2, nivelEspaco: 1 },
+      { espacos: 2, nivelEspaco: 2 },
+      { espacos: 2, nivelEspaco: 2 },
+      { espacos: 2, nivelEspaco: 3 },
+      { espacos: 2, nivelEspaco: 3 },
+      { espacos: 2, nivelEspaco: 4 },
+      { espacos: 2, nivelEspaco: 4 },
+      { espacos: 2, nivelEspaco: 5 },
+      { espacos: 2, nivelEspaco: 5 },
+      { espacos: 3, nivelEspaco: 5 },
+      { espacos: 3, nivelEspaco: 5 },
+      { espacos: 3, nivelEspaco: 5 },
+      { espacos: 3, nivelEspaco: 5 },
+      { espacos: 3, nivelEspaco: 5 },
+      { espacos: 3, nivelEspaco: 5 },
+      { espacos: 4, nivelEspaco: 5 },
+      { espacos: 4, nivelEspaco: 5 },
+      { espacos: 4, nivelEspaco: 5 },
+      { espacos: 4, nivelEspaco: 5 }
+    ]
+  };
+
+  /* tipo de conjuração de cada classe (null = não conjura por si;
+     Cavaleiro Arcano/Trapaceiro Arcano ficam de fora por ora) */
+  var TIPO_CONJURACAO = {
+    'barbaro': null, 'bardo': 'pleno', 'bruxo': 'pacto',
+    'clerigo': 'pleno', 'druida': 'pleno', 'feiticeiro': 'pleno',
+    'guerreiro': null, 'ladino': null, 'mago': 'pleno',
+    'monge': null, 'paladino': 'metade', 'patrulheiro': 'metade'
+  };
+
+  /* truques conhecidos por nível (índice = nivel - 1); null = sem truques */
+  function truquesPorLimiar(limiares) {
+    var tabela = [];
+    for (var nivel = 1; nivel <= 20; nivel++) {
+      var qtd = null;
+      for (var i = 0; i < limiares.length; i++) {
+        if (nivel >= limiares[i][0]) { qtd = limiares[i][1]; }
+      }
+      tabela.push(qtd);
+    }
+    return tabela;
+  }
+
+  DND.TRUQUES_CONHECIDOS = {
+    'barbaro': truquesPorLimiar([]),
+    'bardo': truquesPorLimiar([[1, 2], [4, 3], [10, 4]]),
+    'bruxo': truquesPorLimiar([[1, 2], [4, 3], [10, 4]]),
+    'clerigo': truquesPorLimiar([[1, 3], [4, 4], [10, 5]]),
+    'druida': truquesPorLimiar([[1, 2], [4, 3], [10, 4]]),
+    'feiticeiro': truquesPorLimiar([[1, 4], [4, 5], [10, 6]]),
+    'guerreiro': truquesPorLimiar([]),
+    'ladino': truquesPorLimiar([]),
+    'mago': truquesPorLimiar([[1, 3], [4, 4], [10, 5]]),
+    'monge': truquesPorLimiar([]),
+    'paladino': truquesPorLimiar([]),
+    'patrulheiro': truquesPorLimiar([])
+  };
+
   /* ---------------- aparência: paletas restritas por raça ----------------
      Cada raça (e sub-raça, quando difere) define SÓ as cores que ela pode
      ter no D&D: pele/escama, cabelo e olhos, mais estilos de cabelo e se
@@ -948,20 +1459,27 @@
 
   /* ---------------- cálculo da ficha ----------------
      Entrada p: { nome, raca, subraca, ancestral, classe, antecedente,
-       alinhamento, nivel, altura, peso, corPele, corCabelo,
-       atributosBase: {FOR,DES,CON,INT,SAB,CAR},
+       alinhamento, nivel, xp, subclasse, altura, peso, corPele,
+       corCabelo, atributosBase: {FOR,DES,CON,INT,SAB,CAR},
        bonusEscolha: {DES:1, CON:1} (só meio-elfo, pode faltar),
        periciasClasse: [...], periciasExtras: [...] (pode faltar) }
+       nivel: clamp 1..20 (default 1). xp: default = limiar do nível,
+       clamp >= 0; não muda o nível. subclasse: chave válida da classe
+       ou null (inválida vira null; válida antes do marco é mantida,
+       com subclasseDisponivel = false).
      Saída: atributos finais, mods., proficiência, PV, CA, iniciativa,
-     deslocamento, percepção passiva, perícias, resistências, magia e
-     nomes de raça/classe. Campos de aparência (altura, peso, cores) não
-     entram na conta — são do boneco. */
+     deslocamento, percepção passiva, perícias, resistências, magia,
+     nomes de raça/classe e os campos de nível/XP/subclasse/
+     características/espaços descritos no cabeçalho do arquivo.
+     Campos de aparência (altura, peso, cores) não entram na conta —
+     são do boneco. */
   DND.calcularFicha = function (p) {
     var raca = DND.RACAS[p.raca];
     var classe = DND.CLASSES[p.classe];
     var antecedente = p.antecedente ? DND.ANTECEDENTES[p.antecedente] : null;
     var subraca = (raca && raca.subracas && p.subraca) ? raca.subracas[p.subraca] : null;
-    var nivel = p.nivel || 1;
+    var nivel = (typeof p.nivel === 'number' && isFinite(p.nivel))
+      ? Math.max(1, Math.min(20, Math.floor(p.nivel))) : 1;
     var i, atr, nomePericia;
 
     if (!raca) { throw new Error('Raça desconhecida: ' + p.raca); }
@@ -1062,6 +1580,52 @@
       ataqueMagia = proficiencia + modMagia;
     }
 
+    /* XP: limiares do nível atual e do próximo (null no 20) */
+    var xpNivelAtual = DND.XP_NIVEIS[nivel - 1];
+    var xpProximoNivel = nivel < 20 ? DND.XP_NIVEIS[nivel] : null;
+    var xp = (typeof p.xp === 'number' && isFinite(p.xp))
+      ? Math.max(0, Math.floor(p.xp)) : xpNivelAtual;
+    var faltaXp = xpProximoNivel == null
+      ? null : Math.max(0, xpProximoNivel - xp);
+
+    /* subclasse: só vale chave existente na classe; antes do marco ela
+       fica registrada, mas subclasseDisponivel = false */
+    var grupoSubclasse = DND.SUBCLASSES[p.classe] || null;
+    var opcaoSubclasse = DND.subclasseDe(p.classe, p.subclasse);
+
+    /* características desbloqueadas até o nível, em ordem (cópias) */
+    var caracteristicas = (DND.CARACTERISTICAS[p.classe] || [])
+      .filter(function (carac) { return carac.nivel <= nivel; })
+      .map(function (carac) {
+        return { nivel: carac.nivel, nome: carac.nome };
+      });
+
+    /* espaços de magia do nível; null se a classe não conjura (ainda) */
+    var espacosMagia = null;
+    var tipoConjuracao = TIPO_CONJURACAO[p.classe] || null;
+    if (tipoConjuracao && classe.conjurador && nivel >= classe.conjurador.desde) {
+      var truques = DND.TRUQUES_CONHECIDOS[p.classe][nivel - 1];
+      if (tipoConjuracao === 'pacto') {
+        var pacto = DND.ESPACOS_MAGIA.pacto[nivel - 1];
+        var espacosPacto = [];
+        for (i = 1; i < pacto.nivelEspaco; i++) { espacosPacto.push(0); }
+        espacosPacto.push(pacto.espacos);
+        espacosMagia = {
+          tipo: 'pacto',
+          espacos: espacosPacto,
+          truques: truques,
+          nivelEspaco: pacto.nivelEspaco
+        };
+      } else {
+        espacosMagia = {
+          tipo: tipoConjuracao,
+          espacos: DND.ESPACOS_MAGIA[tipoConjuracao][nivel - 1].slice(),
+          truques: truques,
+          nivelEspaco: null
+        };
+      }
+    }
+
     return {
       atributosFinais: atributosFinais,
       mods: mods,
@@ -1078,7 +1642,18 @@
       cdMagia: cdMagia,
       ataqueMagia: ataqueMagia,
       nomeRaca: subraca ? subraca.nome : raca.nome,
-      nomeClasse: classe.nome
+      nomeClasse: classe.nome,
+      nivel: nivel,
+      xp: xp,
+      xpNivelAtual: xpNivelAtual,
+      xpProximoNivel: xpProximoNivel,
+      faltaXp: faltaXp,
+      subclasse: opcaoSubclasse ? opcaoSubclasse.chave : null,
+      nomeSubclasse: opcaoSubclasse ? opcaoSubclasse.nome : null,
+      subclasseDisponivel: grupoSubclasse ? nivel >= grupoSubclasse.nivel : false,
+      rotuloSubclasse: grupoSubclasse ? grupoSubclasse.rotulo : null,
+      caracteristicas: caracteristicas,
+      espacosMagia: espacosMagia
     };
   };
 
