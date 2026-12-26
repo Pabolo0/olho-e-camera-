@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🪞 Espelho de outro eu</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{width:100%;height:100%;overflow:hidden;background:#0a0507;
+    font-family:"Segoe UI",system-ui,-apple-system,sans-serif;color:#fff;
+    -webkit-user-select:none;user-select:none}
+  #cena{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:pointer}
+
+  .vidro{background:rgba(20,8,12,.52);backdrop-filter:blur(14px) saturate(1.3);
+    -webkit-backdrop-filter:blur(14px) saturate(1.3);
+    border:1px solid rgba(255,255,255,.14);border-radius:18px;
+    box-shadow:0 10px 34px rgba(0,0,0,.45)}
+
+  /* ---------- HUD topo ---------- */
+  #hud{position:fixed;top:16px;left:16px;padding:14px 18px;z-index:10;max-width:min(340px,calc(100vw - 32px))}
+  #hud h1{font-size:22px;font-weight:800;letter-spacing:.2px;line-height:1.15}
+  #hud h1 .vinho{color:#ff5a52}
+  #hud p{margin-top:6px;font-size:13px;line-height:1.5;color:rgba(255,235,235,.82)}
+  #status{margin-top:9px;display:inline-flex;align-items:center;gap:7px;font-size:12px;
+    font-weight:700;color:#ffd9d4;background:rgba(152,20,21,.35);
+    border:1px solid rgba(224,52,47,.45);padding:5px 10px;border-radius:999px}
+  #status .ponto{width:8px;height:8px;border-radius:50%;background:#ff5a52;
+    box-shadow:0 0 10px #e0342f;animation:pulsa 1.6s ease-in-out infinite}
+  @keyframes pulsa{0%,100%{opacity:1}50%{opacity:.35}}
+
+  #voltar{position:fixed;top:16px;right:16px;z-index:10;color:#fff;text-decoration:none;
+    font-size:14px;font-weight:700;padding:11px 16px;border-radius:999px;transition:.2s}
+  #voltar:hover{background:rgba(152,20,21,.65);border-color:rgba(224,52,47,.7)}
+
+  /* ---------- webcam miniatura ---------- */
+  #camBox{position:fixed;right:16px;bottom:118px;z-index:10;width:168px;
+    border-radius:18px;overflow:hidden;border:1px solid rgba(255,255,255,.22);
+    box-shadow:0 12px 32px rgba(0,0,0,.55);background:#160a0e;transition:.35s}
+  #camBox.oculto{opacity:0;pointer-events:none;transform:translateY(10px) scale(.94)}
+  #webcam{width:100%;aspect-ratio:4/3;object-fit:cover;display:block;transform:scaleX(-1)}
+  #camBox .rotulo{position:absolute;left:8px;bottom:8px;font-size:10px;font-weight:800;
+    letter-spacing:.8px;text-transform:uppercase;background:rgba(10,4,6,.65);
+    padding:3px 8px;border-radius:999px;color:#ffd9d4}
+  #btnCam{position:fixed;right:16px;bottom:82px;z-index:11;cursor:pointer;color:#fff;
+    font:inherit;font-size:12.5px;font-weight:700;padding:8px 13px;border-radius:999px;transition:.2s}
+  #btnCam:hover{background:rgba(152,20,21,.65)}
+
+  /* ---------- controles ---------- */
+  #controles{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:10;
+    display:flex;flex-wrap:wrap;justify-content:center;gap:6px 18px;
+    padding:11px 18px;max-width:calc(100vw - 24px)}
+  .grupo{display:flex;align-items:center;gap:6px}
+  .grupo .nome{font-size:10.5px;font-weight:800;letter-spacing:.9px;text-transform:uppercase;
+    color:rgba(255,217,212,.72);margin-right:2px}
+  .grupo button{cursor:pointer;color:#ffe9e6;font:inherit;font-size:12.5px;font-weight:650;
+    background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.15);
+    padding:6px 11px;border-radius:999px;transition:.18s;white-space:nowrap}
+  .grupo button:hover{background:rgba(224,52,47,.32);transform:translateY(-1px)}
+  .grupo button.ativo{background:linear-gradient(135deg,#981415,#e0342f);
+    border-color:rgba(255,150,140,.75);box-shadow:0 4px 16px rgba(224,52,47,.45);color:#fff}
+  .bolinha{width:22px;height:22px;padding:0 !important;border-radius:50% !important}
+  .bolinha.ativo{outline:2px solid #fff;outline-offset:2px}
+
+  @media (max-width:640px){
+    #hud{padding:11px 14px} #hud h1{font-size:18px} #hud p{font-size:12px}
+    #camBox{width:104px;bottom:150px} #btnCam{bottom:116px}
+    .grupo .nome{display:none}
+  }
+</style>
+</head>
+<body>
+<canvas id="cena"></canvas>
+
+<header id="hud" class="vidro">
+  <h1>🪞 Espelho de <span class="vinho">outro eu</span></h1>
+  <p>Mexe a cabeça, inclina, vira pros lados, pisca e abre a boca — ela imita você em tempo real.</p>
+  <span id="status"><span class="ponto"></span><span id="statusTexto">procurando sua câmera…</span></span>
+</header>
+
+<a id="voltar" class="vidro" href="../index.html">← menu</a>
+
+<div id="camBox">
+  <video id="webcam" playsinline muted></video>
+  <span class="rotulo">você</span>
+</div>
+<button id="btnCam" class="vidro" type="button">esconder câmera</button>
+
+<nav id="controles" class="vidro" aria-label="Personalização do avatar">
+  <div class="grupo" data-grupo="cenario">
+    <span class="nome">Cenário</span>
+    <button type="button" data-valor="ceu" class="ativo">🌇 céu</button>
+    <button type="button" data-valor="quarto">🛏️ quarto</button>
+    <button type="button" data-valor="neon">🎤 palco</button>
+  </div>
+  <div class="grupo" data-grupo="cabeloEstilo">
+    <span class="nome">Cabelo</span>
+    <button type="button" data-valor="longo" class="ativo">longo</button>
+    <button type="button" data-valor="curto">curto</button>
+    <button type="button" data-valor="rabo">rabo de cavalo</button>
+  </div>
+  <div class="grupo" data-grupo="cabeloCor">
+    <span class="nome">Cor</span>
+    <button type="button" class="bolinha ativo" data-valor="preto"   title="preto"        style="background:radial-gradient(circle at 35% 30%,#4a4250,#17121c)"></button>
+    <button type="button" class="bolinha" data-valor="loiro"   title="loiro"        style="background:radial-gradient(circle at 35% 30%,#ffe9a8,#d99a3d)"></button>
+    <button type="button" class="bolinha" data-valor="vinho"   title="vermelho vinho" style="background:radial-gradient(circle at 35% 30%,#e0342f,#6d0d10)"></button>
+    <button type="button" class="bolinha" data-valor="azul"    title="azul"         style="background:radial-gradient(circle at 35% 30%,#8fd0ff,#2b5fd9)"></button>
+    <button type="button" class="bolinha" data-valor="rosa"    title="rosa"         style="background:radial-gradient(circle at 35% 30%,#ffc2dd,#ef6aa5)"></button>
+  </div>
+  <div class="grupo" data-grupo="olhoCor">
+    <span class="nome">Olhos</span>
+    <button type="button" class="bolinha ativo" data-valor="vinho"   title="vinho"   style="background:radial-gradient(circle at 40% 35%,#ff8a7a,#981415)"></button>
+    <button type="button" class="bolinha" data-valor="azul"    title="azul"    style="background:radial-gradient(circle at 40% 35%,#aee2ff,#2563eb)"></button>
+    <button type="button" class="bolinha" data-valor="verde"   title="verde"   style="background:radial-gradient(circle at 40% 35%,#b6f2c0,#159947)"></button>
+    <button type="button" class="bolinha" data-valor="roxo"    title="roxo"    style="background:radial-gradient(circle at 40% 35%,#e3c2ff,#7c3aed)"></button>
+    <button type="button" class="bolinha" data-valor="ambar"   title="âmbar"   style="background:radial-gradient(circle at 40% 35%,#ffe29a,#d97706)"></button>
+  </div>
+  <div class="grupo" data-grupo="acessorio">
+    <span class="nome">Extra</span>
+    <button type="button" data-valor="nenhum" class="ativo">nenhum</button>
+    <button type="button" data-valor="fone">🎧 fone</button>
+    <button type="button" data-valor="laco">🎀 laço</button>
+  </div>
+</nav>
+
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

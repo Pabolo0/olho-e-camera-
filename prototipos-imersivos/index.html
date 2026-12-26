@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Protótipos Imersivos</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    min-height:100vh; background:#070304; color:#f5ecec;
+    font-family:'Segoe UI', system-ui, sans-serif;
+    background-image:
+      radial-gradient(900px 500px at 15% -10%, rgba(152,20,21,.35), transparent 60%),
+      radial-gradient(800px 500px at 90% 110%, rgba(224,52,47,.18), transparent 60%);
+    padding:48px 20px 64px;
+  }
+  header { max-width:1080px; margin:0 auto 36px; text-align:center; }
+  h1 { font-size:clamp(28px,5vw,44px); letter-spacing:.14em; font-weight:700; }
+  h1 span { color:#e0342f; }
+  header p { margin-top:10px; color:#c9a9a9; font-size:15px; }
+  .grade {
+    max-width:1080px; margin:0 auto; display:grid; gap:18px;
+    grid-template-columns:repeat(auto-fit,minmax(300px,1fr));
+  }
+  a.card {
+    display:block; text-decoration:none; color:inherit; border-radius:18px;
+    padding:26px 24px 22px; position:relative; overflow:hidden;
+    background:rgba(255,255,255,.045); border:1px solid rgba(255,120,110,.16);
+    backdrop-filter:blur(10px); transition:transform .18s, border-color .18s, background .18s;
+  }
+  a.card:hover { transform:translateY(-4px); border-color:rgba(224,52,47,.65); background:rgba(152,20,21,.14); }
+  .emoji { font-size:40px; line-height:1; }
+  .card h2 { font-size:20px; margin:14px 0 6px; }
+  .card p { color:#d8bcbc; font-size:14px; line-height:1.5; }
+  .testar {
+    margin-top:14px; font-size:12.5px; color:#ffb3ab;
+    border-top:1px dashed rgba(255,120,110,.25); padding-top:11px; line-height:1.55;
+  }
+  .selo {
+    position:absolute; top:16px; right:16px; font-size:11px; font-weight:600;
+    padding:4px 10px; border-radius:999px; letter-spacing:.04em;
+    background:linear-gradient(135deg,#981415,#e0342f); color:#fff;
+  }
+  .selo.cel { background:linear-gradient(135deg,#5b0d0e,#981415); }
+  footer { max-width:1080px; margin:34px auto 0; text-align:center; color:#9a7b7b; font-size:13px; line-height:1.7; }
+</style>
+</head>
+<body>
+<header>
+  <h1>PROTÓTIPOS <span>IMERSIVOS</span></h1>
+  <p>Seis ideias grandes em versão mínima, pra sentir cada uma e escolher onde vale investir.</p>
+</header>
+
+<div class="grade">
+  <a class="card" href="quarto-3d/">
+    <span class="selo">3D · WASD</span>
+    <div class="emoji">🏠</div>
+    <h2>Teu quarto dentro do PC</h2>
+    <p>Um quarto 3D navegável em primeira pessoa, com PC aceso, janela com luz e poeira flutuando.</p>
+    <div class="testar">🧪 Testar: clica em “entrar”, anda com WASD, mira nos objetos e aperta E. A versão real recriaria teu quarto de verdade a partir de fotos (gaussian splatting).</div>
+  </a>
+
+  <a class="card" href="janela-viva/">
+    <span class="selo">webcam</span>
+    <div class="emoji">🪟</div>
+    <h2>Janela pra outro lugar</h2>
+    <p>A tela vira uma janela com profundidade: a paisagem se move conforme tua cabeça, e a hora segue teu relógio.</p>
+    <div class="testar">🧪 Testar: aceita a câmera e mexe a cabeça pros lados devagar. Troca lugar (montanha/praia/floresta), clima (chuva/neve) e hora do dia.</div>
+  </a>
+
+  <a class="card" href="pc-te-enxerga/">
+    <span class="selo">webcam</span>
+    <div class="emoji">👁</div>
+    <h2>O PC te enxerga</h2>
+    <p>Um par de olhos que te segue, pisca contigo e muda o clima do ambiente conforme teu rosto.</p>
+    <div class="testar">🧪 Testar: chega perto, abre a boca (surpresa), inclina a cabeça, sorri. Olha o painel “o que ele percebe”.</div>
+  </a>
+
+  <a class="card" href="ar-mesa/">
+    <span class="selo cel">📱 celular</span>
+    <div class="emoji">🧸</div>
+    <h2>Personagem na mesa</h2>
+    <p>Um bichinho 3D fofo andando sobre a imagem da câmera, como se estivesse na tua mesa.</p>
+    <div class="testar">🧪 Testar: abre no celular, aponta pra mesa, toca na tela pra ele pular, toque duplo pra pirueta. Botões: andar, dançar, dormir, acenar.</div>
+  </a>
+
+  <a class="card" href="mundo-voz/">
+    <span class="selo">voz · 3D</span>
+    <div class="emoji">🎙</div>
+    <h2>Mundo que nasce da tua voz</h2>
+    <p>Descreve um cenário falando ou escrevendo e um mundo 3D nasce, com voo cinematográfico.</p>
+    <div class="testar">🧪 Testar: “floresta à noite com rio”, “cidade neon na chuva”, “deserto ao pôr do sol”. WASD assume o voo.</div>
+  </a>
+
+  <a class="card" href="espelho-anime/">
+    <span class="selo">webcam</span>
+    <div class="emoji">🪞</div>
+    <h2>Espelho de outro eu</h2>
+    <p>Uma personagem anime que imita tua cabeça, boca e piscar em tempo real. Um VTuber mínimo.</p>
+    <div class="testar">🧪 Testar: mexe a cabeça, pisca, abre a boca, sorri. Troca cabelo, cores, cenário e acessório nos botões.</div>
+  </a>
+</div>
+
+<footer>
+  Abre esta pasta no Live Server (localhost libera webcam e microfone).<br>
+  Precisa de internet na primeira carga de cada protótipo (bibliotecas via CDN).
+</footer>
+</body>
+</html>

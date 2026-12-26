@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>📱 Personagem na mesa — AR</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;overflow:hidden;background:#0a0506;color:#fff;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;touch-action:none;overscroll-behavior:none}
+  #fallback{position:fixed;inset:0;background:
+    radial-gradient(700px 420px at 50% 18%,rgba(224,52,47,.55),transparent 60%),
+    radial-gradient(900px 600px at 85% 90%,rgba(152,20,21,.65),transparent 60%),
+    linear-gradient(180deg,#1a0709 0%,#0a0506 58%,#20090c 100%)}
+  /* “mesa” desenhada no fallback */
+  #fallback::after{content:"";position:absolute;left:-10%;right:-10%;bottom:-6%;height:34%;
+    background:linear-gradient(180deg,rgba(255,220,190,.16),rgba(0,0,0,.35));transform:perspective(500px) rotateX(58deg);transform-origin:bottom;border-top:2px solid rgba(255,255,255,.18)}
+  video#cam{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;background:transparent}
+  video#cam.mirror{transform:scaleX(-1)}
+  #scene{position:fixed;inset:0}
+  #scene canvas{display:block}
+  .vignette{position:fixed;inset:0;pointer-events:none;background:radial-gradient(120% 90% at 50% 42%,transparent 55%,rgba(0,0,0,.45) 100%)}
+  header{position:fixed;top:calc(env(safe-area-inset-top,0px) + 10px);left:10px;right:10px;display:flex;gap:8px;align-items:flex-start;z-index:10;pointer-events:none}
+  .glass{background:rgba(10,5,6,.55);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.16);box-shadow:0 10px 30px rgba(0,0,0,.35)}
+  a.menu,button.icon{pointer-events:auto;color:#fff;text-decoration:none;border-radius:999px;padding:11px 14px;font-weight:800;font-size:14px;cursor:pointer}
+  button.icon{border:1px solid rgba(255,255,255,.16);font-family:inherit}
+  button.icon:active,a.menu:active{transform:scale(.96)}
+  .title{flex:1;text-align:center;border-radius:20px;padding:9px 10px 8px;pointer-events:none}
+  .title h1{margin:0;font-size:clamp(17px,4.6vw,24px);letter-spacing:.2px;text-shadow:0 2px 12px rgba(0,0,0,.6)}
+  .title p{margin:3px 0 0;font-size:12.5px;color:#ffd9d4;opacity:.95}
+  #status{position:fixed;top:calc(env(safe-area-inset-top,0px) + 92px);left:50%;transform:translateX(-50%);z-index:10;
+    border-radius:999px;padding:7px 13px;font-size:12.5px;font-weight:700;color:#ffe9e5;white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis}
+  #notice{position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 112px);z-index:10;border-radius:16px;
+    padding:11px 14px;font-size:13.5px;line-height:1.45;display:none}
+  #notice b{color:#ffb3ab}
+  nav{position:fixed;left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);z-index:10;
+    display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  nav button{appearance:none;border:1px solid rgba(255,255,255,.18);cursor:pointer;color:#fff;font-family:inherit;
+    background:linear-gradient(180deg,rgba(60,14,18,.72),rgba(12,5,6,.78));backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+    border-radius:20px;padding:12px 2px 10px;font-size:14px;font-weight:850;box-shadow:0 12px 28px rgba(0,0,0,.4);transition:transform .12s,background .2s}
+  nav button span{display:block;font-size:25px;line-height:1;margin-bottom:5px}
+  nav button:active{transform:scale(.94)}
+  nav button.on{background:linear-gradient(180deg,#e0342f,#981415);border-color:rgba(255,255,255,.45)}
+  @media (min-width:760px){nav{left:50%;right:auto;transform:translateX(-50%);width:560px}header{max-width:860px;margin:auto}}
+</style>
+</head>
+<body>
+<div id="fallback"></div>
+<video id="cam" autoplay playsinline muted></video>
+<div id="scene" aria-label="Personagem 3D sobre a câmera"></div>
+<div class="vignette"></div>
+
+<header>
+  <a class="menu glass" href="../index.html">← menu</a>
+  <div class="title glass">
+    <h1>📱 Personagem na mesa</h1>
+    <p>Aponta pra mesa e toca na tela · toque duplo = pirueta</p>
+  </div>
+  <button class="icon glass" id="flip" type="button" aria-label="Trocar câmera">🔄<br><small>câmera</small></button>
+</header>
+
+<div id="status" class="glass">Abrindo a câmera…</div>
+<div id="notice" class="glass"><b>Câmera não liberada.</b> Sem problema: o bichinho continua aqui no cenário vinho. Pra ver ele na sua mesa de verdade, permite a câmera nas permissões do navegador e recarrega a página. 🐾</div>
+
+<nav aria-label="Ações do personagem">
+  <button type="button" data-mode="walk"><span>🚶</span>Andar</button>
+  <button type="button" data-mode="dance"><span>💃</span>Dançar</button>
+  <button type="button" data-mode="sleep"><span>😴</span>Dormir</button>
+  <button type="button" data-mode="wave"><span>👋</span>Acenar</button>
+</nav>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

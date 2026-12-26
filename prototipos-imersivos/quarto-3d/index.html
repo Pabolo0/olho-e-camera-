@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>🏠 Teu quarto dentro do PC</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{width:100%;height:100%;overflow:hidden;background:#0a0607;
+    font-family:"Segoe UI",system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif;color:#f5ecec;
+    -webkit-user-select:none;user-select:none}
+  #scene{position:fixed;inset:0;display:block;cursor:pointer;touch-action:none}
+  /* vinheta cinematográfica */
+  #vignette{position:fixed;inset:0;pointer-events:none;z-index:3;
+    background:radial-gradient(ellipse at center,transparent 52%,rgba(5,2,3,.55) 100%)}
+
+  /* ---------- HUD ---------- */
+  .hud{position:fixed;z-index:10;opacity:0;transition:opacity .6s ease;pointer-events:none}
+  body.entered .hud{opacity:1}
+  #title{top:18px;left:20px;padding:10px 18px;border-radius:999px;
+    background:rgba(16,8,10,.55);border:1px solid rgba(224,52,47,.35);
+    backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+    font-size:17px;font-weight:700;letter-spacing:.02em;
+    box-shadow:0 8px 30px rgba(0,0,0,.45)}
+  #title small{display:block;font-size:11px;font-weight:500;color:#d8b8ba;letter-spacing:.14em;
+    text-transform:uppercase;margin-top:2px}
+  #menuBtn{top:18px;right:20px;pointer-events:auto;text-decoration:none;color:#f5ecec;
+    padding:10px 18px;border-radius:999px;font-size:14px;font-weight:600;
+    background:rgba(16,8,10,.55);border:1px solid rgba(255,255,255,.18);
+    backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+    transition:background .2s,border-color .2s,transform .2s}
+  #menuBtn:hover{background:rgba(152,20,21,.75);border-color:#e0342f;transform:translateY(-1px)}
+  #hint{bottom:20px;left:50%;transform:translateX(-50%);white-space:nowrap;
+    padding:9px 20px;border-radius:999px;font-size:13px;color:#e9d5d6;
+    background:rgba(16,8,10,.5);border:1px solid rgba(255,255,255,.12);
+    backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+  #hint b{color:#fff;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.22);
+    border-bottom-width:2px;border-radius:6px;padding:1px 7px;font-size:12px;margin:0 2px}
+  @media(max-width:640px){#hint{font-size:11px;padding:8px 12px;max-width:94vw;white-space:normal;text-align:center}
+    #title{font-size:14px;left:12px;top:12px}#menuBtn{right:12px;top:12px;padding:8px 14px}}
+
+  /* ---------- crosshair + prompt ---------- */
+  #crosshair{position:fixed;left:50%;top:50%;z-index:9;width:6px;height:6px;border-radius:50%;
+    background:rgba(255,255,255,.9);box-shadow:0 0 8px rgba(0,0,0,.8);
+    transform:translate(-50%,-50%);opacity:0;transition:opacity .4s;pointer-events:none}
+  #crosshair::after{content:"";position:absolute;inset:-11px;border-radius:50%;
+    border:1.5px solid rgba(255,255,255,.45);transition:inset .18s ease,border-color .18s ease}
+  body.entered #crosshair{opacity:1}
+  #crosshair.hot::after{inset:-16px;border-color:#e0342f}
+  #prompt{position:fixed;left:50%;top:calc(50% + 34px);transform:translateX(-50%) translateY(6px);
+    z-index:9;padding:6px 14px;border-radius:999px;font-size:13px;font-weight:600;pointer-events:none;
+    background:rgba(152,20,21,.85);border:1px solid rgba(255,255,255,.25);
+    opacity:0;transition:opacity .2s,transform .2s;box-shadow:0 6px 24px rgba(0,0,0,.5)}
+  #prompt.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+  /* ---------- balão de interação ---------- */
+  #balloon{position:fixed;left:50%;bottom:76px;z-index:11;max-width:min(440px,90vw);
+    transform:translateX(-50%) translateY(16px) scale(.97);opacity:0;pointer-events:none;
+    transition:opacity .35s cubic-bezier(.2,.9,.3,1.2),transform .35s cubic-bezier(.2,.9,.3,1.2);
+    background:linear-gradient(160deg,rgba(38,14,17,.92),rgba(14,7,9,.94));
+    border:1px solid rgba(224,52,47,.45);border-radius:18px;padding:16px 22px 15px;
+    backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+    box-shadow:0 18px 50px rgba(0,0,0,.65),inset 0 1px 0 rgba(255,255,255,.08);text-align:center}
+  #balloon.show{opacity:1;transform:translateX(-50%) translateY(0) scale(1)}
+  #balloon h3{font-size:17px;margin-bottom:5px;letter-spacing:.01em}
+  #balloon p{font-size:14px;line-height:1.55;color:#e3cdd0}
+  #balloon .tag{display:inline-block;font-size:10px;font-weight:700;letter-spacing:.18em;
+    text-transform:uppercase;color:#ff8a86;margin-bottom:7px}
+
+  /* ---------- tela inicial ---------- */
+  #overlay{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;
+    padding:22px;background:linear-gradient(180deg,rgba(8,3,5,.25),rgba(8,3,5,.72) 78%);
+    transition:opacity .7s ease}
+  #overlay.hidden{opacity:0;pointer-events:none}
+  .card{max-width:560px;width:100%;text-align:center;padding:42px 44px 36px;border-radius:26px;
+    background:linear-gradient(165deg,rgba(42,15,19,.82),rgba(12,6,8,.88));
+    border:1px solid rgba(224,52,47,.4);
+    backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+    box-shadow:0 30px 90px rgba(0,0,0,.7),inset 0 1px 0 rgba(255,255,255,.09);
+    animation:rise .8s cubic-bezier(.2,.9,.3,1) both}
+  @keyframes rise{from{opacity:0;transform:translateY(26px)}to{opacity:1;transform:none}}
+  .card .kicker{font-size:11px;font-weight:700;letter-spacing:.3em;text-transform:uppercase;color:#ff8a86}
+  .card h1{font-size:clamp(30px,6vw,44px);line-height:1.12;margin:14px 0 16px;font-weight:800}
+  .card h1 em{font-style:normal;color:#e0342f}
+  .card p{font-size:15.5px;line-height:1.65;color:#e8d3d5}
+  .card p b{color:#fff}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:24px 0 28px}
+  .chip{font-size:12.5px;color:#f0dcde;padding:7px 13px;border-radius:999px;
+    background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16)}
+  .chip b{color:#fff}
+  #enterBtn{font:inherit;font-size:17px;font-weight:800;letter-spacing:.02em;color:#fff;cursor:pointer;
+    padding:15px 46px;border:none;border-radius:999px;
+    background:linear-gradient(180deg,#e0342f,#981415);
+    box-shadow:0 12px 34px rgba(224,52,47,.45),inset 0 1px 0 rgba(255,255,255,.35);
+    transition:transform .18s,box-shadow .18s}
+  #enterBtn:hover{transform:translateY(-2px) scale(1.02);box-shadow:0 18px 44px rgba(224,52,47,.6),inset 0 1px 0 rgba(255,255,255,.35)}
+  #enterBtn:active{transform:scale(.98)}
+  .card .foot{margin-top:20px;font-size:12px;color:#b99a9d;line-height:1.5}
+  @media(max-width:560px){.card{padding:32px 24px 28px}}
+
+  #fallback{position:fixed;inset:0;z-index:30;display:none;align-items:center;justify-content:center;
+    background:#140a0c;padding:30px;text-align:center;font-size:16px;line-height:1.6}
+</style>
+</head>
+<body>
+
+<canvas id="scene"></canvas>
+<div id="vignette"></div>
+
+<div class="hud" id="title">🏠 Teu quarto dentro do PC<small>protótipo imersivo · three.js</small></div>
+<a class="hud" id="menuBtn" href="../index.html">← menu</a>
+<div class="hud" id="hint"><b>clique</b> pra olhar &nbsp;·&nbsp; <b>W</b><b>A</b><b>S</b><b>D</b> anda &nbsp;·&nbsp; <b>Shift</b> corre &nbsp;·&nbsp; <b>E</b> interage &nbsp;·&nbsp; <b>Esc</b> solta o mouse</div>
+
+<div id="crosshair"></div>
+<div id="prompt"></div>
+
+<div id="balloon">
+  <span class="tag" id="balloonTag">interação</span>
+  <h3 id="balloonTitle"></h3>
+  <p id="balloonText"></p>
+</div>
+
+<div id="overlay">
+  <div class="card">
+    <div class="kicker">protótipo da sensação</div>
+    <h1>🏠 Teu quarto<br>dentro do <em>PC</em></h1>
+    <p>Anda pelo quarto em primeira pessoa: a luz da janela, a poeira flutuando,
+       o monitor aceso, o cobertor vinho. Este quarto é <b>desenhado por código</b> —
+       só pra sentir como seria.</p>
+    <p style="margin-top:12px">A versão de verdade usaria <b>fotos do teu quarto</b> com
+       <b>gaussian splatting</b>: tu fotografa o quarto real de vários ângulos e ele é
+       recriado em 3D, navegável, dentro do navegador.</p>
+    <div class="chips">
+      <span class="chip"><b>mouse</b> olha ao redor</span>
+      <span class="chip"><b>WASD</b> anda</span>
+      <span class="chip"><b>Shift</b> corre</span>
+      <span class="chip"><b>E</b> interage</span>
+    </div>
+    <button id="enterBtn">entrar no quarto →</button>
+    <div class="foot">Mira no PC, na cama, na janela ou na estante e aperta E.<br>
+      Sem pointer lock? Arrasta com o mouse pra olhar.</div>
+  </div>
+</div>
+
+<div id="fallback"><div>😕 Não consegui carregar o Three.js da CDN.<br>
+  Confere a internet e recarrega a página (F5).</div></div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script>
+  if (typeof THREE === "undefined") document.getElementById("fallback").style.display = "flex";
+</script>
+<script src="app.js"></script>
+</body>
+</html>
