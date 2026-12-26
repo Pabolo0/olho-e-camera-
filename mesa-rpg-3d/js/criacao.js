@@ -1471,6 +1471,7 @@
       ' · Nível 1';
   }
 
+  var previaRacaClasse = '';
   function aplicarPrevia() {
     atualizarLegendaPrevia();
     if (!previa.personagem || typeof previa.personagem.aplicarAparencia !== 'function') return;
@@ -1492,6 +1493,13 @@
           ? corCss(ancestral.cor || ancestral.corEscama || ancestral.hex, rascunho.corPele)
           : rascunho.corPele
       });
+      var chaveRacaClasse = rascunho.raca + '|' + rascunho.classe;
+      if (chaveRacaClasse !== previaRacaClasse) {
+        previaRacaClasse = chaveRacaClasse;
+        if (previa.personagem.definirExpressao) {
+          previa.personagem.definirExpressao('feliz', 1.8);
+        }
+      }
     } catch (e) { /* prévia é enfeite: nunca quebra a criação */ }
   }
 

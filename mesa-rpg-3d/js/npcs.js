@@ -594,6 +594,12 @@
       if (ciclo > 1) npc.estado.trocou = false;
       var ganhou = npc.estado.rodada % 2 === 0;
       if (ciclo > 3.4 && ciclo < 5.6) {
+        if (npc.estado.expressaoRodada !== npc.estado.rodada) {
+          npc.estado.expressaoRodada = npc.estado.rodada;
+          if (npc.boneco.definirExpressao) {
+            npc.boneco.definirExpressao(ganhou ? 'feliz' : 'bravo', 2.2);
+          }
+        }
         var k = pulso(ciclo, 3.4, 2.2);
         if (ganhou) {
           braco(npc, -1, -2.6 * k - 0.4, 0.5);
@@ -617,6 +623,10 @@
   /* dorminhoco: cabeça na mesa, Zzz e bolha de ronco */
   function compDormindo() {
     return function (npc, t, dt) {
+      if (!npc.estado.olhosFechados) {
+        npc.estado.olhosFechados = true;
+        if (npc.boneco.definirExpressao) npc.boneco.definirExpressao('piscar', 9999);
+      }
       poseSentado(npc);
       npc.grupo.rotation.y = npc.rotBase;
       var ronco = Math.sin(npc.tempo * 1.15 + npc.fase);
@@ -1507,6 +1517,7 @@
     var npc = npcProximo;
     npc.falaIdx = (npc.falaIdx + 1) % npc.falas.length;
     npc.acenando = 1.6;
+    if (npc.boneco.definirExpressao) npc.boneco.definirExpressao('feliz', 2.6);
     npc.olhandoJogador = 3.2;
     var p = npc.grupo.position;
     soltarParticula('♥', '#f0a8b8', p.x, p.y + npc.altura * 1.02, p.z,

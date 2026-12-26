@@ -1,6 +1,9 @@
 /* personagem.js — bonequinho estilizado de primitivas (~1,7 de altura).
    Contrato: window.criarPersonagem(THREE, util)
-     -> { grupo, animar(velocidade, t, noAr), aplicarAparencia(cfg) }
+     -> { grupo, animar(velocidade, t, noAr), aplicarAparencia(cfg),
+          definirExpressao(nome, duracaoSeg) }
+   Cabeça deformada por raça + rosto em textura com expressões
+   ('neutro'|'feliz'|'surpresa'|'bravo'|'piscar'; volta ao neutro sozinho).
    Sem cfg, é o aventureiro vinho de sempre (capa + espada nas costas).
    aplicarAparencia(cfg) reconfigura raça/classe/cores/escala ao vivo e pode
    ser chamado muitas vezes (ex.: a cada clique no criador de personagem).
@@ -17,6 +20,9 @@
      tipo (padrões em tons claros, tingidos pela cor do material) ou por
      emblema+cor. Nada de canvas novo a cada aplicarAparencia. */
   var cacheTexturas = {};
+  /* Geometrias de cabeça deformadas, uma por raça, compartilhadas entre
+     jogador, prévia e todos os NPCs (nunca gerar por boneco). */
+  var cacheCabecas = {};
 
   window.criarPersonagem = function (THREE, util) {
     var VINHO = 0x981415;
@@ -266,17 +272,11 @@
     definirMapa(matBracelete, 'couro');
     definirMapa(matBota, 'couro');
     definirMapa(matFaixa, 'tecido');
-    /* rosto */
-    var matBrancoOlho = matProprio(0xf6f1e6, { roughness: 0.25, flatShading: false });
-    var matIris = matProprio(0x4a2c14, { roughness: 0.2, flatShading: false });
-    var matPupila = matProprio(0x120c0a, { roughness: 0.2, flatShading: false });
-    var matBrilhoOlho = matProprio(0xffffff, {
-      roughness: 0.1, flatShading: false, emissive: 0xffffff, emissiveIntensity: 0.85
-    });
-    var matBoca = matProprio(0x8a4a42, { roughness: 0.55, flatShading: false });
-    var matBochecha = matProprio(0xe88a7a, {
-      roughness: 0.8, flatShading: false, transparent: true, opacity: 0.32
-    });
+    /* cabeça: pele + rosto desenhado em textura (olhos/sobrancelhas/boca/
+       blush/expressões). A cor do material fica branca quando há textura,
+       porque a cor da pele já vai pintada no canvas. */
+    var matCabeca = matProprio(PELE, { roughness: 0.62, flatShading: false });
+    var matEscuro = matProprio(0x1a1210, { roughness: 0.6, flatShading: false });
 
     function peca(geometria, material, x, y, z) {
       var m = new THREE.Mesh(geometria, material);
@@ -488,7 +488,504 @@
     var bracoE = criarBraco(-1);
     var bracoD = criarBraco(1);
 
-    /* ---------- cabeça e rosto detalhado ---------- */
+    /* ================================================================
+       CABEÇA NOVA — geometria deformada por raça + rosto em textura.
+       Antes era esfera com olhos/bochechas/queixo colados (o Pablo achou
+       estranho de perto). Agora a silhueta vem da deformação dos vértices
+       e o rosto (olhos, sobrancelhas, boca, blush, expressões) é desenhado
+       num canvas 512x256 aplicado na cabeça.
+       UV da esfera do Three: a frente (+Z) cai em u=0,25, o topo em v=1
+       (canvas: x=128 é o centro do rosto, y cresce para baixo). Olhos em
+       x=128±32, y=124 reproduzem as posições angulares dos olhos 3D antigos.
+       ================================================================ */
+    function suave01(a, b, v) {
+      var k = Math.max(0, Math.min(1, (v - a) / (b - a)));
+      return k * k * (3 - 2 * k);
+    }
+    function gauss(v, centro, largura) {
+      var d = (v - centro) / largura;
+      return Math.exp(-d * d);
+    }
+    function rgbaCss(cor, alfa) {
+      return 'rgba(' + ((cor >> 16) & 255) + ',' + ((cor >> 8) & 255) + ',' +
+        (cor & 255) + ',' + alfa + ')';
+    }
+
+    /* Perfil de deformação por raça. sx/sy/sz mantêm a caixa externa perto
+       da antiga (cabelo, capuz, elmo e circlet continuam encaixando);
+       o resto esculpe mandíbula, bochecha, testa, crista e queixo. */
+    var PERFIL_CABECA = {
+      humano:     { sx: 0.94, sy: 1.04, sz: 0.98, mandibula: 0.04, bochecha: 0.03, bochechaY: -0.08, taperQueixo: 0.16, taperTopo: 0.05, testa: 0.008, crista: 0,     queixoProj: 0.012 },
+      anao:       { sx: 1.03, sy: 0.98, sz: 0.99, mandibula: 0.14, bochecha: 0.05, bochechaY: -0.10, taperQueixo: 0.02, taperTopo: 0.10, testa: 0.012, crista: 0.014, queixoProj: 0.010 },
+      elfo:       { sx: 0.87, sy: 1.07, sz: 0.95, mandibula: -0.02, bochecha: 0.07, bochechaY: 0.12, taperQueixo: 0.34, taperTopo: 0.08, testa: 0.006, crista: 0.004, queixoProj: 0.020 },
+      halfling:   { sx: 1.00, sy: 0.99, sz: 0.99, mandibula: 0.02, bochecha: 0.08, bochechaY: -0.12, taperQueixo: 0.20, taperTopo: 0.04, testa: 0.010, crista: 0,     queixoProj: 0.006 },
+      gnomo:      { sx: 0.98, sy: 1.00, sz: 0.98, mandibula: -0.04, bochecha: 0.04, bochechaY: -0.05, taperQueixo: 0.30, taperTopo: -0.06, testa: 0.030, crista: 0.006, queixoProj: 0.008 },
+      'meio-elfo':{ sx: 0.91, sy: 1.06, sz: 0.97, mandibula: 0.01, bochecha: 0.05, bochechaY: 0.06, taperQueixo: 0.26, taperTopo: 0.07, testa: 0.007, crista: 0.002, queixoProj: 0.016 },
+      'meio-orc': { sx: 1.00, sy: 1.00, sz: 1.00, mandibula: 0.16, bochecha: 0.02, bochechaY: -0.15, taperQueixo: -0.02, taperTopo: 0.12, testa: -0.020, crista: 0.022, queixoProj: 0.035 },
+      tiefling:   { sx: 0.94, sy: 1.06, sz: 0.97, mandibula: 0.02, bochecha: 0.04, bochechaY: 0.02, taperQueixo: 0.24, taperTopo: 0.07, testa: 0.008, crista: 0.006, queixoProj: 0.018 },
+      draconato:  { sx: 0.96, sy: 1.02, sz: 1.00, mandibula: 0.06, bochecha: 0,    bochechaY: 0,     taperQueixo: 0.10, taperTopo: 0.14, testa: 0.004, crista: 0.020, queixoProj: 0.010, focinho: 0.155 }
+    };
+
+    function geometriaCabeca(raca) {
+      if (cacheCabecas[raca]) return cacheCabecas[raca];
+      var p = PERFIL_CABECA[raca] || PERFIL_CABECA.humano;
+      var R = 0.185;
+      var geoCab = new THREE.SphereGeometry(R, 40, 28);
+      var pos = geoCab.attributes.position;
+      var i, x, y, z, nx, ny, nz, frente, lado, fx, fz, banda;
+      for (i = 0; i < pos.count; i++) {
+        x = pos.getX(i); y = pos.getY(i); z = pos.getZ(i);
+        nx = x / R; ny = y / R; nz = z / R;
+        frente = Math.max(0, nz);
+        lado = Math.abs(nx);
+        fx = p.sx * (1
+          + p.mandibula * gauss(ny, -0.55, 0.38)
+          + p.bochecha * gauss(ny, p.bochechaY, 0.30)
+          - p.taperQueixo * suave01(-0.45, -1, ny)
+          - p.taperTopo * suave01(0.55, 1, ny));
+        fz = p.sz * (1
+          + p.mandibula * 0.5 * gauss(ny, -0.55, 0.40)
+          + p.bochecha * 0.35 * gauss(ny, p.bochechaY, 0.30)
+          - p.taperQueixo * 0.35 * suave01(-0.45, -1, ny)
+          - p.taperTopo * 0.5 * suave01(0.55, 1, ny));
+        if (p.focinho) {
+          /* focinho integrado: banda entre os olhos e a mandíbula,
+             estreitando a frente e projetando o focinho para +Z */
+          banda = suave01(0.05, -0.20, ny) * suave01(-1.0, -0.72, ny);
+          fx *= 1 - 0.34 * frente * banda;
+        } else {
+          banda = 0;
+        }
+        x *= fx;
+        y *= p.sy;
+        z *= fz;
+        z += Math.pow(frente, 1.5) * (
+          p.testa * gauss(ny, 0.58, 0.34)
+          + p.crista * gauss(ny, 0.30, 0.15) * (0.6 + 0.4 * gauss(lado, 0.38, 0.30))
+          + p.queixoProj * gauss(ny, -0.72, 0.30));
+        if (p.focinho) {
+          z += Math.pow(frente, 1.2) * p.focinho * banda * (1 - 0.45 * lado);
+          z -= Math.pow(Math.max(0, -nz), 2) * 0.02; /* crânio alongado atrás */
+        }
+        pos.setXYZ(i, x, y, z);
+      }
+      if (geoCab.computeVertexNormals) geoCab.computeVertexNormals();
+      /* solda as normais dos vértices coincidentes (costura do UV e polos)
+         para não aparecer vinco de sombreado na lateral da cabeça */
+      var nor = geoCab.attributes.normal;
+      if (nor) {
+        var grupos = {}, chave, g;
+        for (i = 0; i < pos.count; i++) {
+          chave = pos.getX(i).toFixed(4) + ',' + pos.getY(i).toFixed(4) +
+            ',' + pos.getZ(i).toFixed(4);
+          if (!grupos[chave]) grupos[chave] = [];
+          grupos[chave].push(i);
+        }
+        Object.keys(grupos).forEach(function (k) {
+          g = grupos[k];
+          if (g.length < 2) return;
+          var mx = 0, my = 0, mz = 0, comp;
+          g.forEach(function (idx) {
+            mx += nor.getX(idx); my += nor.getY(idx); mz += nor.getZ(idx);
+          });
+          comp = Math.sqrt(mx * mx + my * my + mz * mz) || 1;
+          g.forEach(function (idx) {
+            nor.setXYZ(idx, mx / comp, my / comp, mz / comp);
+          });
+        });
+        nor.needsUpdate = true;
+      }
+      pos.needsUpdate = true;
+      geoCab.userData = geoCab.userData || {};
+      geoCab.userData.cacheada = true;
+      cacheCabecas[raca] = geoCab;
+      return geoCab;
+    }
+
+    /* ---------- rosto desenhado em canvas ---------- */
+    var ROSTO_RACA = {
+      humano:     { olhoL: 15, olhoA: 16, sobranca: 6,   sobrancaAng: 0.12, bocaL: 40, blush: 0.16, sardas: 0 },
+      anao:       { olhoL: 14, olhoA: 14, sobranca: 10,  sobrancaAng: 0.25, bocaL: 30, blush: 0.14, sardas: 0.5 },
+      elfo:       { olhoL: 16, olhoA: 13, sobranca: 4.5, sobrancaAng: 0.35, bocaL: 26, blush: 0.10, sardas: 0 },
+      halfling:   { olhoL: 15, olhoA: 16, sobranca: 5,   sobrancaAng: 0.10, bocaL: 32, blush: 0.34, sardas: 1 },
+      gnomo:      { olhoL: 19, olhoA: 21, sobranca: 8,   sobrancaAng: 0.05, bocaL: 30, blush: 0.26, sardas: 0.6 },
+      'meio-elfo':{ olhoL: 15.5, olhoA: 15, sobranca: 5, sobrancaAng: 0.25, bocaL: 29, blush: 0.13, sardas: 0.2 },
+      'meio-orc': { olhoL: 13, olhoA: 12, sobranca: 10,  sobrancaAng: 0.40, bocaL: 38, blush: 0.05, sardas: 0 },
+      tiefling:   { olhoL: 15, olhoA: 15, sobranca: 6,   sobrancaAng: 0.30, bocaL: 30, blush: 0.12, sardas: 0 },
+      draconato:  { olhoL: 14, olhoA: 14, sobranca: 0,   sobrancaAng: 0,    bocaL: 88, blush: 0,    sardas: 0 }
+    };
+
+    function desenharRosto(ctx, w, h, estado, expressao) {
+      var raca = estado.raca, sub = estado.subraca;
+      var pele = estado.corPele, cabelo = estado.corCabelo, olhos = estado.corOlhos;
+      var pr = ROSTO_RACA[raca] || ROSTO_RACA.humano;
+      var cx = 128, olhoY = 124, olhoDX = 32, bocaY = raca === 'meio-orc' ? 176 : 172;
+      var i, j, x, y, grad;
+
+      /* pele: luz no rosto (x=128), sombra nas laterais e atrás da cabeça */
+      grad = ctx.createLinearGradient(0, 0, w, 0);
+      grad.addColorStop(0, hexCss(clarear(pele, 0.82)));
+      grad.addColorStop(0.25, hexCss(clarear(pele, 1.05)));
+      grad.addColorStop(0.5, hexCss(clarear(pele, 0.92)));
+      grad.addColorStop(0.75, hexCss(clarear(pele, 0.85)));
+      grad.addColorStop(1, hexCss(clarear(pele, 0.82)));
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
+      grad = ctx.createLinearGradient(0, 0, 0, h);
+      grad.addColorStop(0, 'rgba(255,255,255,0.10)');
+      grad.addColorStop(0.55, 'rgba(0,0,0,0)');
+      grad.addColorStop(1, 'rgba(0,0,0,0.20)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
+
+      if (raca === 'draconato') {
+        /* escamas sobrepostas na cabeça inteira + focinho mais claro */
+        ctx.lineWidth = 2.2;
+        for (j = 0; j < 11; j++) for (i = 0; i < 18; i++) {
+          x = i * 30 + (j % 2 ? 15 : 0); y = j * 24;
+          ctx.strokeStyle = 'rgba(0,0,0,0.18)';
+          ctx.fillStyle = j % 2 ? 'rgba(0,0,0,0.04)' : 'rgba(255,255,255,0.09)';
+          ctx.beginPath();
+          ctx.arc(x, y, 18, 0.15 * Math.PI, 0.85 * Math.PI);
+          ctx.closePath(); ctx.fill(); ctx.stroke();
+        }
+        grad = ctx.createRadialGradient(cx, 168, 6, cx, 168, 62);
+        grad.addColorStop(0, rgbaCss(clarear(pele, 1.28), 0.55));
+        grad.addColorStop(1, rgbaCss(clarear(pele, 1.28), 0));
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.ellipse(cx, 168, 62, 52, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      /* blush discreto (some no draconato/meio-orc quase todo) */
+      if (pr.blush > 0) {
+        [-1, 1].forEach(function (lado) {
+          grad = ctx.createRadialGradient(cx + 50 * lado, 150, 2, cx + 50 * lado, 150, 24);
+          grad.addColorStop(0, 'rgba(232,120,100,' + pr.blush + ')');
+          grad.addColorStop(1, 'rgba(232,120,100,0)');
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.ellipse(cx + 50 * lado, 150, 24, 16, 0, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      }
+      /* sardas determinísticas (halfling/gnomo/anão) */
+      if (pr.sardas > 0) {
+        ctx.fillStyle = 'rgba(120,72,40,' + (0.35 * pr.sardas) + ')';
+        for (i = 0; i < 26; i++) {
+          x = cx + Math.sin(i * 2.399) * 52;
+          y = 144 + Math.cos(i * 1.71) * 11;
+          ctx.beginPath();
+          ctx.arc(x, y, 1.4 + (i % 3) * 0.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      /* cicatriz do meio-orc, desenhada (antes era caixinha flutuando) */
+      if (raca === 'meio-orc') {
+        ctx.strokeStyle = 'rgba(216,200,176,0.85)';
+        ctx.lineWidth = 3; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(cx - 58, 132); ctx.lineTo(cx - 44, 158); ctx.stroke();
+        ctx.lineWidth = 2;
+        [-8, 0, 8].forEach(function (dy) {
+          ctx.beginPath();
+          ctx.moveTo(cx - 56 + dy * 0.4, 145 + dy);
+          ctx.lineTo(cx - 46 + dy * 0.4, 143 + dy);
+          ctx.stroke();
+        });
+      }
+      /* pintura de guerra do bárbaro, na textura (antes flutuava no rosto) */
+      if (estado.pinturaGuerra) {
+        ctx.strokeStyle = 'rgba(176,42,30,0.9)';
+        ctx.lineCap = 'round';
+        [-1, 1].forEach(function (lado) {
+          ctx.lineWidth = 5;
+          ctx.beginPath();
+          ctx.moveTo(cx + 38 * lado, 138);
+          ctx.lineTo(cx + 62 * lado, 150);
+          ctx.stroke();
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(cx + 40 * lado, 150);
+          ctx.lineTo(cx + 60 * lado, 160);
+          ctx.stroke();
+        });
+      }
+
+
+      /* ---------- sobrancelhas ---------- */
+      var sobrancaY = raca === 'gnomo' ? 96 : 102;
+      if (expressao === 'surpresa') sobrancaY -= 9;
+      if (expressao === 'feliz') sobrancaY -= 4;
+      if (pr.sobranca > 0) {
+        var lumCabelo = ((cabelo >> 16) & 255) * 0.3 +
+          ((cabelo >> 8) & 255) * 0.59 + (cabelo & 255) * 0.11;
+        ctx.strokeStyle = hexCss(clarear(cabelo, lumCabelo > 175 ? 0.52 : 0.85));
+        ctx.lineWidth = pr.sobranca;
+        ctx.lineCap = 'round';
+        [-1, 1].forEach(function (lado) {
+          var x0 = cx + (olhoDX - 15) * lado;   /* ponta interna */
+          var x1 = cx + (olhoDX + 16) * lado;   /* ponta externa */
+          var y0 = sobrancaY, y1 = sobrancaY;
+          if (expressao === 'bravo') { y0 += 9; y1 -= 3; }
+          else if (expressao === 'surpresa') { y0 -= 2; y1 -= 5; }
+          else { y1 -= pr.sobrancaAng * 14; }
+          ctx.beginPath();
+          ctx.moveTo(x0, y0);
+          ctx.quadraticCurveTo((x0 + x1) / 2, Math.min(y0, y1) - 4, x1, y1);
+          ctx.stroke();
+        });
+      } else {
+        /* draconato: sombra da crista óssea sobre os olhos */
+        [-1, 1].forEach(function (lado) {
+          grad = ctx.createRadialGradient(cx + olhoDX * lado, 106, 2,
+            cx + olhoDX * lado, 106, 26);
+          grad.addColorStop(0, 'rgba(0,0,0,0.30)');
+          grad.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.ellipse(cx + olhoDX * lado, 106, 26, 13, 0, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      }
+
+      /* ---------- olhos ---------- */
+      var solido = raca === 'tiefling' || raca === 'draconato' || sub === 'drow';
+      [-1, 1].forEach(function (lado) {
+        var ex = cx + olhoDX * lado;
+        var L = pr.olhoL, A = pr.olhoA;
+        ctx.lineCap = 'round';
+        if (expressao === 'feliz') {
+          /* olhos ^^ */
+          ctx.strokeStyle = '#2a1a12';
+          ctx.lineWidth = 5;
+          ctx.beginPath();
+          ctx.moveTo(ex - L, olhoY + 4);
+          ctx.quadraticCurveTo(ex, olhoY - A - 2, ex + L, olhoY + 4);
+          ctx.stroke();
+          return;
+        }
+        if (expressao === 'piscar') {
+          ctx.strokeStyle = '#2a1a12';
+          ctx.lineWidth = 4.5;
+          ctx.beginPath();
+          ctx.moveTo(ex - L, olhoY - 2);
+          ctx.quadraticCurveTo(ex, olhoY + A * 0.55, ex + L, olhoY - 2);
+          ctx.stroke();
+          /* cílios para baixo */
+          ctx.lineWidth = 2.4;
+          [-0.55, 0, 0.55].forEach(function (f) {
+            ctx.beginPath();
+            ctx.moveTo(ex + f * L, olhoY + A * 0.42);
+            ctx.lineTo(ex + f * L * 1.15, olhoY + A * 0.42 + 5);
+            ctx.stroke();
+          });
+          return;
+        }
+        var alturaOlho = A * (expressao === 'surpresa' ? 1.35
+          : expressao === 'bravo' ? 0.62 : 1);
+        /* amêndoa do olho */
+        ctx.beginPath();
+        ctx.moveTo(ex - L, olhoY);
+        ctx.quadraticCurveTo(ex, olhoY - alturaOlho * 1.25, ex + L, olhoY);
+        ctx.quadraticCurveTo(ex, olhoY + alturaOlho * 0.95, ex - L, olhoY);
+        ctx.closePath();
+        if (solido) {
+          grad = ctx.createRadialGradient(ex, olhoY, 2, ex, olhoY, L);
+          grad.addColorStop(0, hexCss(clarear(olhos, 1.35)));
+          grad.addColorStop(1, hexCss(clarear(olhos, 0.62)));
+          ctx.fillStyle = grad;
+        } else {
+          ctx.fillStyle = '#f7f2e8';
+        }
+        ctx.fill();
+        ctx.save();
+        ctx.clip();
+        if (!solido || raca === 'draconato' || sub === 'drow') {
+          var irisR = L * (expressao === 'surpresa' ? 0.42 : 0.54);
+          grad = ctx.createRadialGradient(ex, olhoY, 1, ex, olhoY, irisR);
+          grad.addColorStop(0, hexCss(clarear(olhos, 1.3)));
+          grad.addColorStop(0.75, hexCss(olhos));
+          grad.addColorStop(1, hexCss(clarear(olhos, 0.55)));
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(ex, olhoY, irisR, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#120c0a';
+          ctx.beginPath();
+          if (raca === 'draconato') {
+            ctx.ellipse(ex, olhoY, irisR * 0.22, irisR * 0.85, 0, 0, Math.PI * 2);
+          } else {
+            ctx.arc(ex, olhoY, irisR * 0.45, 0, Math.PI * 2);
+          }
+          ctx.fill();
+        } else {
+          /* tiefling: olho sólido, centro mais escuro, sem pupila */
+          grad = ctx.createRadialGradient(ex, olhoY, 1, ex, olhoY, L * 0.6);
+          grad.addColorStop(0, 'rgba(0,0,0,0.45)');
+          grad.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(ex, olhoY, L * 0.6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        /* brilho */
+        ctx.fillStyle = 'rgba(255,255,255,0.95)';
+        ctx.beginPath();
+        ctx.arc(ex - L * 0.28, olhoY - alturaOlho * 0.38, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.55)';
+        ctx.beginPath();
+        ctx.arc(ex + L * 0.3, olhoY + alturaOlho * 0.3, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        /* cílio superior (+ asa no elfo/meio-elfo/tiefling) */
+        ctx.strokeStyle = '#241610';
+        ctx.lineWidth = raca === 'elfo' || raca === 'tiefling' ? 4.5 : 4;
+        ctx.beginPath();
+        ctx.moveTo(ex - L, olhoY);
+        ctx.quadraticCurveTo(ex, olhoY - alturaOlho * 1.3, ex + L, olhoY);
+        ctx.stroke();
+        if (raca === 'elfo' || raca === 'meio-elfo' || raca === 'tiefling') {
+          ctx.lineWidth = 3.4;
+          ctx.beginPath();
+          ctx.moveTo(ex + L * lado, olhoY - 1);
+          ctx.lineTo(ex + (L + 7) * lado, olhoY - 6);
+          ctx.stroke();
+        }
+        if (expressao === 'bravo') {
+          /* pálpebra pesada por cima */
+          ctx.strokeStyle = 'rgba(36,22,16,0.85)';
+          ctx.lineWidth = 5;
+          ctx.beginPath();
+          ctx.moveTo(ex - L, olhoY - alturaOlho * 0.55);
+          ctx.lineTo(ex + L, olhoY - alturaOlho * 0.55 + (lado > 0 ? -3 : 3));
+          ctx.stroke();
+        }
+      });
+
+      /* ---------- boca ---------- */
+      var bocaL = pr.bocaL;
+      ctx.lineCap = 'round';
+      if (raca === 'draconato') {
+        /* linha da boca ao longo do focinho (dentes 3D por cima) */
+        ctx.strokeStyle = 'rgba(20,10,8,0.75)';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(cx - bocaL / 2, 166);
+        ctx.quadraticCurveTo(cx, 174, cx + bocaL / 2, 166);
+        ctx.stroke();
+      } else if (expressao === 'feliz') {
+        /* sorriso aberto com dentes e língua */
+        ctx.beginPath();
+        ctx.moveTo(cx - bocaL / 2, bocaY - 4);
+        ctx.quadraticCurveTo(cx, bocaY + 22, cx + bocaL / 2, bocaY - 4);
+        ctx.quadraticCurveTo(cx, bocaY + 4, cx - bocaL / 2, bocaY - 4);
+        ctx.closePath();
+        ctx.fillStyle = '#6e2a28';
+        ctx.fill();
+        ctx.save();
+        ctx.clip();
+        ctx.fillStyle = '#f4ead8';
+        ctx.fillRect(cx - bocaL / 2, bocaY - 6, bocaL, 7);
+        ctx.fillStyle = '#c65a5e';
+        ctx.beginPath();
+        ctx.ellipse(cx, bocaY + 15, bocaL * 0.3, 7, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        ctx.strokeStyle = '#7a3b34';
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.moveTo(cx - bocaL / 2, bocaY - 4);
+        ctx.quadraticCurveTo(cx, bocaY + 22, cx + bocaL / 2, bocaY - 4);
+        ctx.stroke();
+      } else if (expressao === 'surpresa') {
+        ctx.fillStyle = '#5e2422';
+        ctx.beginPath();
+        ctx.ellipse(cx, bocaY + 4, 9, 12, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#7a3b34';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      } else if (expressao === 'bravo') {
+        ctx.strokeStyle = '#6e322c';
+        ctx.lineWidth = 4.5;
+        ctx.beginPath();
+        ctx.moveTo(cx - bocaL / 2, bocaY + 8);
+        ctx.quadraticCurveTo(cx, bocaY - 4, cx + bocaL / 2, bocaY + 8);
+        ctx.stroke();
+      } else {
+        /* sorriso neutro + lábio inferior */
+        ctx.strokeStyle = '#7a3b34';
+        ctx.lineWidth = 4.5;
+        ctx.beginPath();
+        ctx.moveTo(cx - bocaL / 2, bocaY - 3);
+        ctx.quadraticCurveTo(cx, bocaY + 11, cx + bocaL / 2, bocaY - 3);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(198,110,100,0.55)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(cx - bocaL * 0.28, bocaY + 10);
+        ctx.quadraticCurveTo(cx, bocaY + 15, cx + bocaL * 0.28, bocaY + 10);
+        ctx.stroke();
+      }
+    }
+
+    function texturaRosto(estado, expressao) {
+      var chave = 'rosto|' + estado.raca + '|' + (estado.subraca || '') + '|' +
+        estado.corPele + '|' + estado.corCabelo + '|' + estado.corOlhos + '|' +
+        (estado.pinturaGuerra ? 'guerra' : '') + '|' + expressao;
+      if (cacheTexturas[chave]) return cacheTexturas[chave];
+      if (!util || !util.texturaCanvas) return null;
+      var tex = null;
+      try {
+        tex = util.texturaCanvas(512, 256, function (ctx, w, h) {
+          desenharRosto(ctx, w, h, estado, expressao);
+        });
+      } catch (e) { return null; }
+      cacheTexturas[chave] = tex;
+      return tex;
+    }
+
+    /* Estado do rosto deste boneco + API de expressões. A expressão volta
+       ao neutro sozinha; piscar só acontece no neutro (idle). */
+    var rostoEstado = {
+      raca: 'humano', subraca: null, corPele: PELE, corCabelo: CABELO,
+      corOlhos: 0x4a2c14, pinturaGuerra: false
+    };
+    var expressaoAtual = 'neutro';
+    var expressaoAte = 0;
+    var tempoAtual = 0;
+    var piscando = false;
+    var EXPRESSOES = ['neutro', 'feliz', 'surpresa', 'bravo', 'piscar'];
+
+    function aplicarTexturaRosto() {
+      var nome = (piscando && expressaoAtual === 'neutro')
+        ? 'piscar' : expressaoAtual;
+      var tex = texturaRosto(rostoEstado, nome);
+      if (tex) {
+        if (matCabeca.map !== tex) {
+          matCabeca.map = tex;
+          matCabeca.needsUpdate = true;
+        }
+        definirCor(matCabeca, 0xffffff);
+      } else {
+        if (matCabeca.map) {
+          matCabeca.map = null;
+          matCabeca.needsUpdate = true;
+        }
+        definirCor(matCabeca, rostoEstado.corPele);
+      }
+    }
+    function definirExpressao(nome, duracao) {
+      if (EXPRESSOES.indexOf(nome) < 0) return;
+      expressaoAtual = nome;
+      expressaoAte = nome === 'neutro' ? 0
+        : tempoAtual + (typeof duracao === 'number' && duracao > 0 ? duracao : 3);
+      aplicarTexturaRosto();
+    }
+
+    /* ---------- cabeça (deformada por raça, rosto em textura) ---------- */
     var cabeca = new THREE.Group();
     cabeca.position.y = 0.58; // y absoluto ≈ 1,40 (base do pescoço)
     tronco.add(cabeca);
@@ -502,28 +999,13 @@
     var noLenco = peca(new THREE.SphereGeometry(0.04, 9, 8), util.mat(VERMELHO), 0.07, 0.01, 0.09);
     cabeca.add(noLenco);
 
-    var rosto = peca(new THREE.SphereGeometry(0.185, 22, 17), matPele, 0, 0.20, 0);
-    rosto.scale.set(0.94, 1.04, 0.98);
-    cabeca.add(rosto); // topo ≈ 1,40 + 0,20 + 0,19 = 1,79 com cabelo; rosto até ~1,72
-
-    // maçãs do rosto bem embutidas (quase só sombreado) e blush discreto;
-    // sem esfera de queixo — o Pablo achou as 3 bolas estranhas de perto
-    var macas = [], bochechas = [];
-    [-1, 1].forEach(function (lado) {
-      var maca = peca(new THREE.SphereGeometry(0.045, 10, 8), matPele, 0.098 * lado, 0.145, 0.105);
-      maca.scale.set(1, 0.8, 0.45);
-      cabeca.add(maca);
-      macas.push(maca);
-      var bochecha = peca(new THREE.SphereGeometry(0.034, 10, 8), matBochecha, 0.1 * lado, 0.12, 0.132);
-      bochecha.scale.set(1, 0.78, 0.22);
-      bochecha.castShadow = false;
-      cabeca.add(bochecha);
-      bochechas.push(bochecha);
-    });
+    var rosto = peca(geometriaCabeca('humano'), matCabeca, 0, 0.20, 0);
+    cabeca.add(rosto); // topo ≈ 1,40 + 0,20 + 0,19 = 1,79 com cabelo
+    aplicarTexturaRosto();
 
     // cabelo base: calota deslocada para trás + franja (estilos por cima)
     var cabelo = peca(new THREE.SphereGeometry(0.195, 18, 14), matCabelo, 0, 0.245, -0.035);
-    cabelo.scale.set(0.98, 0.92, 1.0);
+    cabelo.scale.set(1.05, 0.92, 1.02);
     cabeca.add(cabelo);
     var franja = peca(new THREE.BoxGeometry(0.30, 0.09, 0.10), matCabelo, 0, 0.345, 0.115);
     franja.rotation.x = 0.35;
@@ -546,41 +1028,10 @@
       faixaTesta.add(pontaFaixa);
     });
 
-    /* Olhos completos: branco + íris colorida + pupila + brilho + cílio.
-       O grupo inteiro deriva no idle (olhar) e pisca por escala Y. */
-    var olhosGrupos = [], brancosOlho = [], irisOlho = [], sobrancelhas = [];
+    /* Olhos, sobrancelhas e boca vivem na textura do rosto; aqui só as
+       orelhas base (raças de orelha pontuda escondem e põem as delas). */
     var orelhasBase = [], orelhasInternas = [];
     [-1, 1].forEach(function (lado) {
-      var olhoG = new THREE.Group();
-      olhoG.position.set(0.066 * lado, 0.21, 0.163);
-      cabeca.add(olhoG);
-      var branco = peca(new THREE.SphereGeometry(0.029, 12, 10), matBrancoOlho, 0, 0, 0);
-      branco.scale.set(1, 1.18, 0.55);
-      branco.castShadow = false;
-      olhoG.add(branco);
-      brancosOlho.push(branco);
-      var iris = peca(new THREE.SphereGeometry(0.0165, 12, 10), matIris, 0, 0, 0.013);
-      iris.scale.set(1, 1.12, 0.55);
-      iris.castShadow = false;
-      olhoG.add(iris);
-      irisOlho.push(iris);
-      var pupila = peca(new THREE.SphereGeometry(0.0078, 9, 8), matPupila, 0, 0, 0.023);
-      pupila.scale.set(1, 1.15, 0.5);
-      pupila.castShadow = false;
-      olhoG.add(pupila);
-      var brilho = peca(new THREE.SphereGeometry(0.0048, 7, 6), matBrilhoOlho, 0.006, 0.008, 0.027);
-      brilho.castShadow = false;
-      olhoG.add(brilho);
-      var cilio = peca(new THREE.BoxGeometry(0.052, 0.009, 0.012), matPupila, 0, 0.033, 0.012);
-      cilio.rotation.z = -0.10 * lado;
-      cilio.castShadow = false;
-      olhoG.add(cilio);
-      olhosGrupos.push(olhoG);
-
-      var sobrancelha = peca(new THREE.BoxGeometry(0.058, 0.015, 0.016), matCabelo, 0.066 * lado, 0.262, 0.170);
-      sobrancelha.rotation.z = -0.12 * lado;
-      cabeca.add(sobrancelha);
-      sobrancelhas.push(sobrancelha);
 
       var orelha = peca(new THREE.SphereGeometry(0.04, 10, 9), matPele, 0.172 * lado, 0.19, 0);
       orelha.scale.set(0.55, 1.05, 0.8);
@@ -603,7 +1054,7 @@
     pontaNariz.scale.set(1.05, 0.82, 0.85);
     nariz.add(pontaNariz);
     [-1, 1].forEach(function (lado) {
-      var narina = peca(new THREE.SphereGeometry(0.0065, 7, 6), matPupila, 0.014 * lado, -0.024, 0.026);
+      var narina = peca(new THREE.SphereGeometry(0.0065, 7, 6), matEscuro, 0.014 * lado, -0.024, 0.026);
       narina.castShadow = false;
       nariz.add(narina);
       var asaNariz = peca(new THREE.SphereGeometry(0.016, 8, 7), matNariz, 0.024 * lado, -0.016, 0.008);
@@ -611,19 +1062,6 @@
       nariz.add(asaNariz);
     });
 
-    /* Boca: sorriso em arco + lábio inferior. */
-    var boca = new THREE.Group();
-    boca.position.set(0, 0.098, 0.166);
-    cabeca.add(boca);
-    var sorriso = peca(new THREE.TorusGeometry(0.033, 0.0062, 7, 14, Math.PI), matBoca, 0, 0.008, 0);
-    sorriso.rotation.z = Math.PI;
-    sorriso.scale.y = 0.72;
-    sorriso.castShadow = false;
-    boca.add(sorriso);
-    var labio = peca(new THREE.SphereGeometry(0.019, 9, 7), matBochecha, 0, -0.02, -0.002);
-    labio.scale.set(1.45, 0.45, 0.4);
-    labio.castShadow = false;
-    boca.add(labio);
 
     /* ================================================================
        APARÊNCIA — raça, classe, cores e escala (aplicarAparencia)
@@ -679,8 +1117,6 @@
     var orbeFlutuante = null;  // { grupo, yBase } — flutua no animar
     var cabeloEstiloAtual = null; // grupo do estilo (capuz/chapéu esconde)
     var balancos = [];         // { grupo, baseX, baseZ, amp, fase } cabelo/barba
-    var escalaOlhoAtual = 1;
-    var olhoSemBranco = false;
 
     function corValida(v) {
       if (typeof v === 'number' && isFinite(v)) return v;
@@ -931,7 +1367,7 @@
         });
       } else if (estilo === 'preso') {
         franja.visible = false;
-        cabelo.scale.set(0.96, 0.88, 0.98);
+        cabelo.scale.set(1.02, 0.88, 1.0);
         [-1, 1].forEach(function (l) {
           var fio = cilindro(g, 0.016, 0.012, 0.20, matCabelo, 0.165 * l, 0.16, 0.09);
           fio.rotation.z = 0.12 * l;
@@ -950,7 +1386,7 @@
         registrarBalanco(rabo, 0.09, 1.2);
       } else if (estilo === 'cacheado') {
         franja.visible = false;
-        cabelo.scale.set(1.04, 0.98, 1.04);
+        cabelo.scale.set(1.08, 0.98, 1.06);
         for (i = 0; i < 16; i++) { /* cachos em volta da calota */
           var ang = i / 16 * Math.PI * 2;
           var cacho = esfera(g, 0.058 + (i % 3) * 0.008, matCabelo,
@@ -1048,7 +1484,7 @@
         cheia.rotation.x = Math.PI;
         cheia.scale.z = 0.72;
       }
-      boca.visible = false; /* bigode/barba cobrem a boca */
+      /* bigode/barba cobrem a boca desenhada na textura */
       return g;
     }
 
@@ -1283,34 +1719,18 @@
 
       if (raca === 'elfo') {
         orelhasPontudas(cab, sub === 'alto' ? 0.36 : 0.32, 0.85, 0.038);
-        rosto.scale.set(0.87, 1.06, 0.95); /* traços finos */
-        macas.forEach(function (m) { m.scale.set(0.85, 0.7, 0.5); });
         nariz.scale.set(0.8, 1.05, 0.9);
-        sobrancelhas.forEach(function (s, i) {
-          s.scale.set(1.15, 0.8, 1);
-          s.rotation.z = (i === 0 ? 1 : -1) * 0.22;
-        });
         circlet(cab, sub === 'drow' ? 0x9a4ae0 : 0x2e8a5a);
         if (querBarba) montarBarba(cab, 'curta');
       } else if (raca === 'meio-elfo') {
         orelhasPontudas(cab, 0.17, 0.65, 0.042);
-        rosto.scale.set(0.91, 1.05, 0.97);
         if (querBarba) montarBarba(cab, 'cheia');
       } else if (raca === 'gnomo') {
         orelhasPontudas(cab, 0.21, 0.75, 0.045);
         nariz.scale.set(1.75, 1.55, 1.75); /* nariz grande */
-        escalaOlhoAtual = 1.45;            /* olhos grandes e curiosos */
-        rosto.scale.set(0.98, 1.0, 0.98);
-        sobrancelhas.forEach(function (s) { s.scale.set(1.25, 1.9, 1.4); });
-        matBochecha.opacity = 0.5;
         if (querBarba) montarBarba(cab, 'pontuda');
       } else if (raca === 'anao') {
-        rosto.scale.set(1.02, 0.98, 0.98);
         nariz.scale.set(1.6, 1.25, 1.35); /* nariz largo */
-        sobrancelhas.forEach(function (s, i) { /* sobrancelha grossa */
-          s.scale.set(1.3, 2.6, 1.6);
-          s.rotation.z = (i === 0 ? 1 : -1) * 0.18;
-        });
         [bracoE, bracoD].forEach(function (b) { /* mãos e antebraços grandes */
           b.mao.scale.set(1.35, 1.45, 1.35);
           b.polegar.scale.set(1.3, 1.7, 1.3);
@@ -1319,9 +1739,6 @@
         if (querBarba) montarBarba(cab, 'longa');
       } else if (raca === 'halfling') {
         orelhasPontudas(cab, 0.11, 0.95, 0.04); /* levemente pontudas */
-        rosto.scale.set(1.0, 0.98, 0.98);
-        matBochecha.opacity = 0.62;             /* bochechas rosadas */
-        bochechas.forEach(function (b) { b.scale.set(1.35, 1.05, 0.4); });
         /* pés grandes peludos e descalços: bota vira pele, sem cano/solado */
         [pernaE, pernaD].forEach(function (p) {
           p.bota.scale.set(1.3, 0.8, 1.4);
@@ -1345,29 +1762,20 @@
         if (querBarba) montarBarba(cab, 'curta');
       } else if (raca === 'draconato') {
         cabelo.visible = false; franja.visible = false; faixaTesta.visible = false;
-        nariz.visible = false; boca.visible = false;
-        bochechas.forEach(function (b) { b.visible = false; });
+        nariz.visible = false;
         orelhasBase.forEach(function (o) { o.visible = false; });
         orelhasInternas.forEach(function (o) { o.visible = false; });
-        sobrancelhas.forEach(function (s) { s.visible = false; });
-        rosto.scale.set(0.96, 1.02, 1.05);
-        escalaOlhoAtual = 1.15;
-        /* focinho afunilado + mandíbula + narinas + dentes */
-        caixa(cab, 0.17, 0.11, 0.20, matPele, 0, 0.135, 0.20);
-        caixa(cab, 0.125, 0.085, 0.11, matPele, 0, 0.13, 0.325);
-        var focinhoTopo = caixa(cab, 0.10, 0.04, 0.22, matNariz, 0, 0.195, 0.22);
-        focinhoTopo.rotation.x = 0.12;
-        caixa(cab, 0.135, 0.045, 0.19, matNariz, 0, 0.055, 0.20);
+        /* focinho vem da deformação da cabeça; aqui narinas e dentes */
         [-1, 1].forEach(function (lado) {
-          var narina = esfera(cab, 0.017, util.mat(0x1a1210), 0.035 * lado, 0.16, 0.375);
+          var narina = esfera(cab, 0.016, util.mat(0x1a1210), 0.033 * lado, 0.165, 0.332);
           narina.scale.set(1, 0.8, 0.6);
           /* fileira de dentes pequenos, cima e baixo */
           [-0.055, -0.02, 0.02, 0.055].forEach(function (x) {
-            var denteCima = cone(cab, 0.011, 0.042, util.mat(OSSO), x, 0.082, 0.345, 6);
+            var denteCima = cone(cab, 0.011, 0.042, util.mat(OSSO), x, 0.085, 0.318, 6);
             denteCima.rotation.x = Math.PI;
-            cone(cab, 0.009, 0.032, util.mat(OSSO), x * 0.85, 0.062, 0.335, 6);
+            cone(cab, 0.009, 0.032, util.mat(OSSO), x * 0.85, 0.065, 0.308, 6);
           });
-          var presa = cone(cab, 0.015, 0.06, util.mat(OSSO), 0.068 * lado, 0.075, 0.31, 6);
+          var presa = cone(cab, 0.015, 0.06, util.mat(OSSO), 0.066 * lado, 0.078, 0.29, 6);
           presa.rotation.x = Math.PI;
           /* chifre curvado para trás em dois segmentos */
           var chifre1 = cone(cab, 0.045, 0.24, util.mat(0xe0d4b8, { roughness: 0.55 }),
@@ -1378,9 +1786,7 @@
             0.135 * lado, 0.40, -0.20);
           chifre2.rotation.x = -1.45;
           chifre2.rotation.z = lado * 0.28;
-          /* crista sobre o olho + barbatana lateral */
-          var cristaOlho = caixa(cab, 0.095, 0.032, 0.055, matNariz, 0.07 * lado, 0.27, 0.145);
-          cristaOlho.rotation.z = -0.25 * lado;
+          /* barbatana lateral */
           var barbatana = cone(cab, 0.055, 0.17, matNariz, 0.185 * lado, 0.20, -0.05, 6);
           barbatana.rotation.z = -lado * 1.25;
           barbatana.scale.z = 0.35;
@@ -1426,39 +1832,18 @@
         cauda(cor, 3, 0.082, 0.21, matPele, false, true); /* cauda grossa com placas */
       } else if (raca === 'meio-orc') {
         orelhasPontudas(cab, 0.13, 0.85, 0.042); /* levemente pontudas */
-        rosto.scale.set(1.0, 1.0, 0.99);
         nariz.scale.set(1.45, 1.1, 1.2);
         [-1, 1].forEach(function (lado) {
           /* presa inferior grande, curvada para fora */
-          cone(cab, 0.021, 0.085, util.mat(OSSO), 0.062 * lado, 0.085, 0.158, 7);
-          var pontaPresa = cone(cab, 0.014, 0.055, util.mat(OSSO), 0.07 * lado, 0.145, 0.155, 7);
+          cone(cab, 0.021, 0.085, util.mat(OSSO), 0.062 * lado, 0.085, 0.175, 7);
+          var pontaPresa = cone(cab, 0.014, 0.055, util.mat(OSSO), 0.07 * lado, 0.145, 0.172, 7);
           pontaPresa.rotation.z = -lado * 0.3;
         });
-        caixa(cab, 0.18, 0.085, 0.095, matPele, 0, 0.042, 0.112); /* mandíbula forte */
-        var queixoOrc = esfera(cab, 0.06, matPele, 0, 0.02, 0.14);
-        queixoOrc.scale.set(1.25, 0.7, 0.75);
-        sobrancelhas.forEach(function (s, i) { /* sobrancelha pesada/franzida */
-          s.scale.set(1.4, 2.6, 1.6);
-          s.rotation.z = (i === 0 ? 1 : -1) * 0.30;
-          s.position.y = 0.255;
-        });
-        var testa = caixa(cab, 0.24, 0.05, 0.05, matPele, 0, 0.275, 0.145);
-        testa.rotation.x = 0.25;
-        /* cicatriz clara na bochecha esquerda, com pontinhos */
-        var cicatriz = caixa(cab, 0.014, 0.11, 0.008,
-          util.mat(0xd8c8b0, { roughness: 0.8 }), -0.115, 0.14, 0.15);
-        cicatriz.rotation.z = 0.5;
-        cicatriz.rotation.y = -0.45;
-        [-0.03, 0, 0.03].forEach(function (dy) {
-          var ponto = caixa(cab, 0.035, 0.008, 0.008,
-            util.mat(0xd8c8b0, { roughness: 0.8 }), -0.115 - dy * 0.5, 0.14 + dy, 0.155);
-          ponto.rotation.z = 0.5;
-          ponto.rotation.y = -0.45;
-        });
+        /* mandíbula pesada e queixo projetado vêm da deformação */
+        /* cicatriz desenhada na textura do rosto */
         if (querBarba) montarBarba(cab, 'cheia');
       } else if (raca === 'tiefling') {
         orelhasPontudas(cab, 0.16, 0.7, 0.042);
-        rosto.scale.set(0.94, 1.05, 0.97);
         var matChifre = matTextura(0x3a2e2a, 'couro', { roughness: 0.5 });
         [-1, 1].forEach(function (lado) {
           /* chifre curvo em 2 segmentos, com anéis */
@@ -1474,7 +1859,7 @@
             anel.rotation.x = Math.PI / 2 - 0.3;
           });
           /* canino pontudo */
-          var canino = cone(cab, 0.011, 0.045, util.mat(OSSO), 0.045 * lado, 0.075, 0.162, 6);
+          var canino = cone(cab, 0.011, 0.045, util.mat(OSSO), 0.045 * lado, 0.078, 0.168, 6);
           canino.rotation.x = Math.PI;
         });
         cauda(cor, 4, 0.042, 0.21, matPele, true); /* cauda longa, ponta de seta */
@@ -1599,7 +1984,7 @@
         /* elmo com nasal; paladino ganha crista e halo */
         var elmo = esfera(cab, 0.205, classe === 'paladino' ? matMetal() : matMetalEscuro(),
           0, 0.30, -0.02);
-        elmo.scale.set(0.98, 0.82, 1.0);
+        elmo.scale.set(1.06, 0.82, 1.02);
         var abaElmo = torus(cab, 0.195, 0.02, matDourado(), 0, 0.245, -0.015);
         abaElmo.rotation.x = Math.PI / 2 - 0.08;
         caixa(cab, 0.045, 0.13, 0.025, classe === 'paladino' ? matMetal() : matMetalEscuro(),
@@ -1667,16 +2052,7 @@
           var osso = cone(cor, 0.016, 0.07, util.mat(OSSO), x, 0.44 - Math.abs(x) * 0.35, 0.225, 6);
           osso.rotation.x = Math.PI;
         });
-        [-1, 1].forEach(function (l) {
-          var pintura = caixa(cab, 0.07, 0.018, 0.01,
-            util.mat(0xb02a1e, { roughness: 0.8 }), 0.105 * l, 0.135, 0.155);
-          pintura.rotation.z = -0.35 * l;
-          pintura.rotation.y = 0.5 * l;
-          var pintura2 = caixa(cab, 0.055, 0.014, 0.01,
-            util.mat(0xb02a1e, { roughness: 0.8 }), 0.11 * l, 0.105, 0.15);
-          pintura2.rotation.z = -0.35 * l;
-          pintura2.rotation.y = 0.5 * l;
-        });
+        /* pintura de guerra desenhada na textura (rostoEstado.pinturaGuerra) */
         var bandana = torus(cab, 0.185, 0.03, matCouro(0x4a3018), 0, 0.31, -0.01);
         bandana.rotation.x = Math.PI / 2 - 0.12;
       } else if (classe === 'mago') {
@@ -1788,7 +2164,7 @@
         capuz(cab, 0x2a211a);
         /* máscara cobrindo nariz/boca (barba, se houver, fica por cima) */
         if (!cfg.barba) {
-          var mascara = caixa(cab, 0.24, 0.11, 0.06, matTextura(0x241c16, 'tecido'), 0, 0.10, 0.135);
+          var mascara = caixa(cab, 0.24, 0.11, 0.06, matTextura(0x241c16, 'tecido'), 0, 0.10, 0.152);
           mascara.rotation.x = 0.15;
         }
         /* ferramentas de ladrão no cinto */
@@ -1981,16 +2357,15 @@
       definirCor(matBota, COURO);
       definirMapa(matPele, raca === 'draconato' ? 'escamas' : null);
 
-      /* olhos: íris do cfg ou default da raça; tiefling/draconato sem branco */
+      /* rosto em textura: íris do cfg ou default da raça (tiefling,
+         draconato e drow têm olho sólido/brilhante desenhado no canvas) */
       var corOlhos = normalizado.corOlhos !== null ? normalizado.corOlhos
         : (subraca === 'drow' ? 0xc02050 : OLHO_PADRAO[raca]);
-      olhoSemBranco = raca === 'tiefling' || raca === 'draconato';
-      definirCor(matIris, corOlhos);
-      if (olhoSemBranco || subraca === 'drow') {
-        definirEmissivo(matIris, clarear(corOlhos, 0.45), 0.75);
-      } else {
-        definirEmissivo(matIris, 0x000000, 0);
-      }
+      rostoEstado = {
+        raca: raca, subraca: subraca, corPele: corPele, corCabelo: corCabelo,
+        corOlhos: corOlhos, pinturaGuerra: classe === 'barbaro'
+      };
+      rosto.geometry = geometriaCabeca(raca);
 
       /* escala: altura final = cfg.altura; largura por raça ± peso */
       var escalaY = 0.94 * (normalizado.altura / 1.70);
@@ -2007,25 +2382,10 @@
       removerAcessorios();
       cabelo.visible = true; franja.visible = true; faixaTesta.visible = true;
       noFaixa.visible = true;
-      cabelo.scale.set(0.98, 0.92, 1.0);
-      rosto.scale.set(0.94, 1.04, 0.98);
-      macas.forEach(function (m) { m.scale.set(1, 0.8, 0.6); });
+      cabelo.scale.set(1.05, 0.92, 1.02);
       nariz.visible = true; nariz.scale.set(1, 1, 1);
-      boca.visible = true;
-      matBochecha.opacity = 0.32;
-      bochechas.forEach(function (b) {
-        b.visible = true;
-        b.scale.set(1, 0.78, 0.35);
-      });
       orelhasBase.forEach(function (o) { o.visible = true; });
       orelhasInternas.forEach(function (o) { o.visible = true; });
-      sobrancelhas.forEach(function (s, i) {
-        s.visible = true;
-        s.scale.set(1, 1, 1);
-        s.position.y = 0.262;
-        s.rotation.z = (i === 0 ? 1 : -1) * 0.12;
-      });
-      escalaOlhoAtual = 1;
       [pernaE, pernaD].forEach(function (p) {
         p.bota.scale.set(1, 1, 1);
         p.biqueira.scale.set(0.95, 0.72, 1.0);
@@ -2105,15 +2465,7 @@
       montarRaca(normalizado, corPele, corCabelo);
       montarClasse(normalizado);
 
-      /* olhos no tamanho/sem-branco da raça (montarRaca ajusta a escala) */
-      olhosGrupos.forEach(function (olhoG) {
-        olhoG.scale.set(escalaOlhoAtual, escalaOlhoAtual, escalaOlhoAtual);
-      });
-      brancosOlho.forEach(function (branco) { branco.visible = !olhoSemBranco; });
-      irisOlho.forEach(function (iris) {
-        if (olhoSemBranco) iris.scale.set(1.85, 2.05, 0.7);
-        else iris.scale.set(1, 1.12, 0.55);
-      });
+      aplicarTexturaRosto();
       return normalizado;
     }
 
@@ -2132,6 +2484,12 @@
     function animar(velocidade, t, noAr) {
       var dt = (tAnterior === null) ? 0.016 : Math.min(Math.max(t - tAnterior, 0), 0.05);
       tAnterior = t;
+      tempoAtual = t;
+      if (expressaoAte && t >= expressaoAte) {
+        expressaoAtual = 'neutro';
+        expressaoAte = 0;
+        aplicarTexturaRosto();
+      }
 
       var andando = velocidade > 0.15 && !noAr;
       var alvoAmplitude = andando ? 0.38 + 0.62 * Math.min(velocidade / 7.5, 1) : 0;
@@ -2174,18 +2532,12 @@
       cabeca.rotation.y = (Math.sin(t * 0.42) * 0.11 + Math.sin(t * 0.17) * 0.05) * parado;
       cabeca.rotation.x = -0.05 * amplitude + Math.sin(t * 1.7 + 0.6) * 0.02 * parado;
       cabeca.rotation.z = Math.sin(t * 0.31) * 0.025 * parado;
-      var olharX = (Math.sin(t * 0.37) * 0.007 + Math.sin(t * 0.13 + 1.7) * 0.004) * parado;
-      var olharY = Math.cos(t * 0.29) * 0.0035 * parado;
-      /* piscada rápida a cada ~3,7s */
-      var cicloPiscada = t % 3.7;
-      var piscada = cicloPiscada < 0.13
-        ? Math.sin(cicloPiscada / 0.13 * Math.PI) : 0;
-      olhosGrupos.forEach(function (olhoG, idx) {
-        var lado = idx === 0 ? -1 : 1;
-        olhoG.position.x = 0.066 * lado + olharX;
-        olhoG.position.y = 0.21 + olharY;
-        olhoG.scale.y = escalaOlhoAtual * (1 - 0.88 * piscada);
-      });
+      /* piscada rápida a cada ~3,7s, trocando a textura do rosto */
+      var piscandoAgora = ((t + 1.3) % 3.7) < 0.13;
+      if (piscandoAgora !== piscando) {
+        piscando = piscandoAgora;
+        if (expressaoAtual === 'neutro') aplicarTexturaRosto();
+      }
       /* capa balança com senoide no idle e abre ao andar/pular */
       capa.rotation.x = 0.10 + amplitude * 0.38 +
         Math.sin(fase) * 0.05 * amplitude + pulo * 0.35 +
@@ -2221,6 +2573,7 @@
        quem usa chama animar() primeiro e depois sobrescreve as rotações */
     return {
       grupo: grupo, animar: animar, aplicarAparencia: aplicarAparencia,
+      definirExpressao: definirExpressao,
       partes: {
         corpo: corpo, tronco: tronco, cabeca: cabeca,
         bracoE: bracoE, bracoD: bracoD, pernaE: pernaE, pernaD: pernaD
