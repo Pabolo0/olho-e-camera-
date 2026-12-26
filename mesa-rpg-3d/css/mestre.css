@@ -1,0 +1,310 @@
+/* Mesa de RPG 3D — Modo Mestre Deus: painel do mestre, botões do HUD,
+   ajuda do espectador e botões subir/descer do celular.
+   Mesma identidade: preto + vinho, dourado, vidro fosco. */
+
+/* ---------- botões 👑 Mestre / 👁 Espectador no HUD ---------- */
+#hud-mestre-botoes { display: flex; gap: 7px; margin-top: 7px; }
+#hud-mestre-botoes.escondido { display: none; }
+#hud-mestre-botoes button {
+  flex: 1; appearance: none; cursor: pointer;
+  border: 1px solid rgba(232, 201, 143, 0.5);
+  background: linear-gradient(180deg, rgba(152, 20, 21, 0.55), rgba(74, 10, 11, 0.55));
+  color: var(--dourado-claro, #fff3d9);
+  font-family: inherit; font-size: 12.5px; font-weight: 700;
+  padding: 8px 4px; border-radius: 11px;
+  transition: all 0.14s ease; white-space: nowrap;
+}
+#hud-mestre-botoes button:hover {
+  border-color: rgba(232, 201, 143, 0.9);
+  transform: translateY(-1px);
+}
+#hud-mestre-botoes button.ativo {
+  background: linear-gradient(180deg, #d9a441, #981415);
+  border-color: rgba(255, 233, 168, 0.85);
+  color: #fff8e6;
+  box-shadow: 0 4px 16px rgba(217, 164, 65, 0.4);
+}
+
+/* ---------- ajuda da câmera livre ---------- */
+#dica-espectador {
+  position: fixed; left: 16px; bottom: 16px; z-index: 13;
+  display: flex; flex-direction: column; gap: 5px;
+  padding: 11px 14px;
+  font-size: 11.5px; color: var(--creme-fraco);
+  border-color: rgba(232, 201, 143, 0.5);
+}
+#dica-espectador.escondido { display: none; }
+#dica-espectador strong { color: var(--dourado, #e8c98f); }
+body.espectador #dica-controles { display: none; }
+
+/* subir/descer só aparecem no espectador (celular) */
+#botao-subir, #botao-descer { display: none !important; }
+@media (pointer: coarse) {
+  body.espectador #botao-subir,
+  body.espectador #botao-descer {
+    display: flex !important;
+    width: 66px; height: 66px;
+    border-color: rgba(232, 201, 143, 0.75);
+    background: rgba(74, 10, 11, 0.72);
+  }
+  body.espectador #botao-pular,
+  body.espectador #botao-conversar { display: none !important; }
+  #dica-espectador { display: none !important; }
+}
+
+/* ---------- painel do mestre ---------- */
+#painel-mestre {
+  position: fixed; right: 16px; top: 176px; z-index: 24;
+  width: min(92vw, 348px);
+  max-height: calc(100dvh - 196px);
+  overflow-y: auto;
+  padding: 13px 15px 15px;
+  border-color: rgba(232, 201, 143, 0.45);
+  background: rgba(20, 8, 10, 0.72);
+  animation: surgir 0.35s ease both;
+  scrollbar-width: thin; scrollbar-color: rgba(224, 52, 47, 0.5) transparent;
+}
+#painel-mestre.escondido { display: none; }
+.mestre-cabecalho { display: flex; align-items: center; gap: 8px; }
+.mestre-cabecalho .rotulo { flex: 1; color: var(--dourado, #e8c98f); }
+#botao-fechar-mestre {
+  width: 28px; height: 28px; border-radius: 50%; cursor: pointer;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(245, 230, 200, 0.28);
+  color: var(--creme); font-size: 13px; font-weight: 700; line-height: 1;
+  transition: all 0.14s ease;
+}
+#botao-fechar-mestre:hover { background: var(--vermelho); transform: rotate(90deg); }
+
+#mestre-abas { display: flex; gap: 5px; margin: 11px 0 12px; flex-wrap: wrap; }
+#mestre-abas button {
+  flex: 1 1 auto; appearance: none; cursor: pointer;
+  border: 1px solid rgba(245, 230, 200, 0.22);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--creme);
+  font-family: inherit; font-size: 12px; font-weight: 700;
+  padding: 7px 6px; border-radius: 10px;
+  transition: all 0.14s ease; white-space: nowrap;
+}
+#mestre-abas button:hover { border-color: rgba(232, 201, 143, 0.7); }
+#mestre-abas button.ativo {
+  background: linear-gradient(180deg, var(--vermelho), var(--vinho));
+  border-color: rgba(255, 180, 170, 0.6); color: #fff5ea;
+}
+
+.mestre-nota {
+  font-size: 12.5px; line-height: 1.5;
+  color: rgba(245, 230, 200, 0.75); margin-bottom: 10px;
+}
+.mestre-nota strong { color: var(--dourado-claro, #fff3d9); }
+
+/* cenários */
+#mestre-cenarios { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+#mestre-cenarios button {
+  appearance: none; cursor: pointer;
+  border: 1px solid rgba(245, 230, 200, 0.22);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--creme); font-family: inherit;
+  font-size: 13px; font-weight: 600;
+  padding: 10px 6px; border-radius: 11px;
+  transition: all 0.14s ease;
+}
+#mestre-cenarios button:hover {
+  background: rgba(152, 20, 21, 0.55);
+  border-color: rgba(224, 52, 47, 0.7);
+  transform: translateY(-1px);
+}
+
+/* paleta de props */
+#mestre-paleta {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px;
+}
+#mestre-paleta button {
+  appearance: none; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  border: 1px solid rgba(245, 230, 200, 0.2);
+  background: rgba(255, 255, 255, 0.045);
+  color: var(--creme); font-family: inherit;
+  padding: 8px 2px 7px; border-radius: 12px;
+  transition: all 0.14s ease;
+}
+#mestre-paleta button:hover {
+  border-color: rgba(232, 201, 143, 0.75);
+  transform: translateY(-1px);
+}
+#mestre-paleta button.selecionado {
+  background: linear-gradient(180deg, rgba(217, 164, 65, 0.5), rgba(152, 20, 21, 0.65));
+  border-color: rgba(255, 233, 168, 0.9);
+  box-shadow: 0 4px 14px rgba(217, 164, 65, 0.35);
+}
+.mestre-prop-icone { font-size: 21px; line-height: 1.15; }
+.mestre-prop-nome { font-size: 10.5px; font-weight: 700; letter-spacing: 0.02em; }
+
+#mestre-placa-linha { margin-top: 10px; }
+#mestre-placa-linha.escondido { display: none; }
+#mestre-placa-linha label,
+.mestre-linha-valor label {
+  display: block; font-size: 11px; font-weight: 700;
+  letter-spacing: 0.1em; text-transform: uppercase;
+  color: var(--dourado, #e8c98f); margin-bottom: 5px;
+}
+#mestre-placa-texto,
+.mestre-linha-valor input,
+.mestre-monstro-linha input,
+.mestre-monstro-linha select {
+  background: rgba(0, 0, 0, 0.38);
+  border: 1px solid rgba(245, 230, 200, 0.25);
+  border-radius: 10px; color: var(--creme);
+  font-family: inherit; font-size: 15px; padding: 8px 10px;
+  -webkit-user-select: text; user-select: text;
+}
+#mestre-placa-texto { width: 100%; }
+#mestre-placa-texto:focus,
+.mestre-linha-valor input:focus,
+.mestre-monstro-linha input:focus,
+.mestre-monstro-linha select:focus {
+  outline: none; border-color: rgba(232, 201, 143, 0.8);
+}
+
+.mestre-linha-botoes { display: flex; gap: 7px; margin-top: 11px; }
+.mestre-linha-botoes button,
+.mestre-botao-largo {
+  flex: 1; appearance: none; cursor: pointer;
+  border: 1px solid rgba(245, 230, 200, 0.24);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--creme); font-family: inherit;
+  font-size: 12.5px; font-weight: 700;
+  padding: 9px 4px; border-radius: 11px;
+  transition: all 0.14s ease; white-space: nowrap;
+}
+.mestre-linha-botoes button:hover,
+.mestre-botao-largo:hover:not(:disabled) {
+  background: rgba(152, 20, 21, 0.55);
+  border-color: rgba(224, 52, 47, 0.7);
+}
+.mestre-linha-botoes button.selecionado {
+  background: linear-gradient(180deg, var(--vermelho), var(--vinho));
+  border-color: rgba(255, 180, 170, 0.65); color: #fff5ea;
+}
+.mestre-botao-largo { width: 100%; margin-top: 10px; padding: 11px 6px; }
+.mestre-botao-largo:disabled { opacity: 0.45; cursor: default; }
+
+/* jogadores */
+.mestre-linha-valor { margin-bottom: 10px; }
+.mestre-linha-valor input { width: 110px; }
+#mestre-jogadores { list-style: none; display: flex; flex-direction: column; gap: 9px; }
+.mestre-jogador {
+  border: 1px solid rgba(245, 230, 200, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+  border-radius: 12px; padding: 9px 11px;
+}
+.mestre-jogador-cabeca { font-size: 13.5px; font-weight: 700; margin-bottom: 7px; }
+.mestre-jogador-botoes { display: flex; flex-wrap: wrap; gap: 5px; }
+.mestre-jogador-botoes button {
+  flex: 1 1 auto; appearance: none; cursor: pointer;
+  border: 1px solid rgba(245, 230, 200, 0.22);
+  background: rgba(152, 20, 21, 0.3);
+  color: var(--creme); font-family: inherit;
+  font-size: 11.5px; font-weight: 700;
+  padding: 7px 5px; border-radius: 9px;
+  transition: all 0.14s ease; white-space: nowrap;
+}
+.mestre-jogador-botoes button:hover {
+  background: rgba(224, 52, 47, 0.55);
+  border-color: rgba(255, 180, 170, 0.65);
+}
+
+/* calculadora de encontro */
+#mestre-niveis { width: 150px; }
+#mestre-niveis-sala {
+  appearance: none; cursor: pointer; margin-left: 6px;
+  border: 1px solid rgba(245, 230, 200, 0.24);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--creme); font-family: inherit;
+  font-size: 12.5px; font-weight: 700;
+  padding: 8px 11px; border-radius: 10px;
+}
+#mestre-niveis-sala:hover { background: rgba(152, 20, 21, 0.55); }
+.mestre-monstro-linha {
+  display: flex; align-items: center; gap: 7px; margin-bottom: 7px;
+  font-size: 13px; font-weight: 700; color: var(--dourado, #e8c98f);
+}
+.mestre-monstro-linha select { flex: 1; min-width: 0; font-size: 14px; }
+.mestre-monstro-linha input { width: 64px; }
+.mestre-monstro-linha button {
+  appearance: none; cursor: pointer;
+  width: 32px; height: 36px; border-radius: 9px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(245, 230, 200, 0.22);
+  color: var(--creme); font-size: 13px; font-weight: 700;
+}
+.mestre-monstro-linha button:hover { background: var(--vermelho); }
+#mestre-encontro-resultado {
+  margin-top: 12px; padding: 11px 13px;
+  border: 1px solid rgba(232, 201, 143, 0.35);
+  background: rgba(0, 0, 0, 0.32); border-radius: 12px;
+  font-size: 13px; line-height: 1.65;
+}
+.mestre-dificuldade {
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: 19px; font-weight: 800; letter-spacing: 0.03em;
+  margin: 3px 0;
+}
+.dif-trivial { color: #9fd08a; }
+.dif-facil { color: #7ac74f; }
+.dif-medio { color: #f0c040; }
+.dif-dificil { color: #ff8c3a; }
+.dif-mortal { color: #ff4a42; text-shadow: 0 0 16px rgba(224, 52, 47, 0.7); }
+
+/* dado secreto */
+#mestre-dado-botoes { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+#mestre-dado-botoes button {
+  flex: 1 1 22%; appearance: none; cursor: pointer;
+  border: 1px solid rgba(245, 230, 200, 0.24);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--creme); font-family: 'Cinzel', Georgia, serif;
+  font-size: 15px; font-weight: 800;
+  padding: 9px 0; border-radius: 11px;
+  transition: all 0.14s ease;
+}
+#mestre-dado-botoes button:hover {
+  border-color: rgba(232, 201, 143, 0.8);
+  background: rgba(152, 20, 21, 0.5);
+}
+#mestre-dado-resultado {
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: 26px; font-weight: 800; text-align: center;
+  color: var(--dourado-claro, #fff3d9);
+  padding: 8px 0 4px;
+}
+#mestre-dado-historico {
+  list-style: none; text-align: center;
+  font-size: 12.5px; color: rgba(245, 230, 200, 0.6); line-height: 1.7;
+}
+
+/* ---------- celular: painel não cobre a tela toda ---------- */
+@media (pointer: coarse) {
+  #painel-mestre {
+    right: max(8px, env(safe-area-inset-right));
+    top: calc(max(8px, env(safe-area-inset-top)) + 88px);
+    width: min(54vw, 330px);
+    max-height: calc(100dvh - 190px);
+    padding: 11px 12px 13px;
+  }
+  #mestre-paleta { grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  #mestre-paleta button { min-height: 56px; }
+  #mestre-abas button { min-height: 40px; font-size: 11.5px; }
+  #mestre-cenarios button { min-height: 44px; }
+  .mestre-jogador-botoes button { min-height: 38px; }
+  .mestre-linha-botoes button, .mestre-botao-largo { min-height: 42px; }
+  #hud-mestre-botoes button { min-height: 40px; }
+  /* 16px evita o zoom automático do iOS ao focar */
+  #mestre-placa-texto, .mestre-linha-valor input,
+  .mestre-monstro-linha input, .mestre-monstro-linha select { font-size: 16px; }
+}
+@media (max-height: 500px) {
+  #painel-mestre {
+    top: calc(max(8px, env(safe-area-inset-top)) + 84px);
+    max-height: calc(100dvh - 178px);
+  }
+}

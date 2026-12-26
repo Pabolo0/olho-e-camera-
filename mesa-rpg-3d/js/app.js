@@ -23,6 +23,19 @@
   var estadoAnimLocal = 'parado'; // parado|andar|correr|pular (multiplayer)
   var tempoEnvioMovimento = 0;
 
+  /* Modo Mestre Deus: espectador = câmera livre sem boneco (só mestre
+     da sala; solo também, pra testar). O painel/props moram no
+     js/mestre.js; aqui fica a câmera e o pouso ao voltar. */
+  var modoEspectador = false;
+  var cameraLivre = {
+    pos: new THREE.Vector3(0, 6, 9),
+    yaw: 0, pitch: -0.4, velocidade: 9 // m/s; rodinha/pinça ajusta
+  };
+  var posAntesEspectador = null; // onde o boneco estava ao virar deus
+  var papelSalaEsperado = null;  // papel da sala ao entrar (antes de conectar)
+  var teleportePendente = null;  // teleporte p/ outro cenário (aplica ao construir)
+  var subirToque = false, descerToque = false; // botões do celular
+
   /* ---------------- DOM ---------------- */
   var canvas = document.getElementById('cena');
   var nomeCenarioEl = document.getElementById('nome-cenario');
@@ -466,6 +479,20 @@
     personagem.grupo.position.copy(jogador.pos);
     personagem.grupo.rotation.y = jogador.rotY;
 
+    /* teleporte do mestre para este cenário: pousa no ponto pedido,
+       não no spawn (se o ponto for andável) */
+    if (teleportePendente && teleportePendente.cenario === chave) {
+      var tp = teleportePendente;
+      teleportePendente = null;
+      if (!dados.contem || dados.contem(tp.x, tp.z, tp.y)) {
+        jogador.soloY = (typeof dados.alturaEm === 'function')
+          ? dados.alturaEm(tp.x, tp.z, tp.y) : tp.y;
+        jogador.pos.set(tp.x, jogador.soloY, tp.z);
+        personagem.grupo.position.copy(jogador.pos);
+      }
+    }
+    personagem.grupo.visible = !modoEspectador;
+
     atual = { chave: chave, nome: definicao.nome || chave, dados: dados };
     if (window.MULTI) {
       window.MULTI.definirCenarioLocal(chave);
@@ -486,7 +513,24 @@
     // câmera nasce atrás do personagem, olhando para onde ele olha
     cameraOrbita.yaw = jogador.rotY + Math.PI;
     cameraOrbita.pitch = 0.40;
-    posicionarCamera(1); // sem suavização: encaixa direto
+    if (modoEspectador) {
+      /* mestre deus trocou o cenário: câmera livre renasce acima do
+         spawn olhando pra ele, e o "voltar" pousa no spawn */
+      posAntesEspectador = {
+        x: jogador.pos.x, y: jogador.pos.y, z: jogador.pos.z,
+        soloY: jogador.soloY, rotY: jogador.rotY, cenario: chave
+      };
+      cameraLivre.pos.set(
+        jogador.pos.x - Math.sin(jogador.rotY) * 9,
+        jogador.pos.y + 6.5,
+        jogador.pos.z - Math.cos(jogador.rotY) * 9);
+      cameraLivre.yaw = jogador.rotY + Math.PI;
+      cameraLivre.pitch = -0.55;
+      aplicarCameraLivre();
+    } else {
+      posicionarCamera(1); // sem suavização: encaixa direto
+    }
+    if (window.MESTRE) window.MESTRE.aoTrocarCenario(chave);
     desenharMinimapa();
     // construir cenário compila shader e trava um instante: esse tranco
     // não é o desempenho real, então o medidor de FPS ignora o começo
@@ -629,7 +673,11 @@
       var a = ponteiros[ids[0]], b = ponteiros[ids[1]];
       var d = Math.hypot(a.x - b.x, a.y - b.y);
       if (ultimoPinch > 0 && d > 0) {
-        cameraOrbita.distancia = limitar(cameraOrbita.distancia * (ultimoPinch / d), 4, 16);
+        if (modoEspectador) {
+          definirVelocidadeLivre(cameraLivre.velocidade * (d / ultimoPinch));
+        } else {
+          cameraOrbita.distancia = limitar(cameraOrbita.distancia * (ultimoPinch / d), 4, 16);
+        }
       }
       ultimoPinch = d;
       return;
@@ -638,8 +686,13 @@
     var dy = e.clientY - p.y;
     p.x = e.clientX; p.y = e.clientY;
     var sensibilidade = p.tipo === 'touch' ? 0.0062 : 0.0052;
-    cameraOrbita.yaw -= dx * sensibilidade;
-    cameraOrbita.pitch = limitar(cameraOrbita.pitch + dy * sensibilidade * 0.82, 0.06, 1.32);
+    if (modoEspectador) {
+      cameraLivre.yaw -= dx * sensibilidade;
+      cameraLivre.pitch = limitar(cameraLivre.pitch - dy * sensibilidade, -1.45, 1.45);
+    } else {
+      cameraOrbita.yaw -= dx * sensibilidade;
+      cameraOrbita.pitch = limitar(cameraOrbita.pitch + dy * sensibilidade * 0.82, 0.06, 1.32);
+    }
   });
   function soltarPonteiro(e) {
     if (e.pointerId === joystick.id) soltarJoystick();
@@ -650,9 +703,15 @@
   canvas.addEventListener('pointercancel', soltarPonteiro);
   canvas.addEventListener('wheel', function (e) {
     e.preventDefault();
-    cameraOrbita.distancia = limitar(
-      cameraOrbita.distancia * Math.exp(e.deltaY * 0.0011), 4, 16
-    );
+    if (modoEspectador) {
+      /* no espectador a rodinha ajusta a velocidade de voo */
+      definirVelocidadeLivre(
+        cameraLivre.velocidade * Math.exp(-e.deltaY * 0.0011));
+    } else {
+      cameraOrbita.distancia = limitar(
+        cameraOrbita.distancia * Math.exp(e.deltaY * 0.0011), 4, 16
+      );
+    }
   }, { passive: false });
   canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
 
@@ -677,8 +736,12 @@
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].indexOf(e.code) >= 0) {
       e.preventDefault();
     }
-    if (e.code === 'Space' && !e.repeat) puloPedido = true;
-    if (e.code === 'KeyE' && !e.repeat && estado === 'mundo' && window.NPCS) {
+    if (e.code === 'Space' && !e.repeat && !modoEspectador) puloPedido = true;
+    if (e.code === 'KeyM' && !e.repeat && estado === 'mundo') {
+      alternarEspectador();
+    }
+    if (e.code === 'KeyE' && !e.repeat && !modoEspectador &&
+        estado === 'mundo' && window.NPCS) {
       if (window.NPCS.interagir(jogador.pos)) {
         pontoAtual = null; // força o balão a mostrar a fala nova
       }
@@ -719,6 +782,22 @@
       correrToque = !correrToque;
       botaoCorrer.classList.toggle('ativo', correrToque);
       botaoCorrer.setAttribute('aria-pressed', correrToque ? 'true' : 'false');
+    });
+
+    [['botao-subir', 'subir'], ['botao-descer', 'descer']].forEach(function (par) {
+      var botao = document.getElementById(par[0]);
+      if (!botao) return;
+      function ligar(e) {
+        e.preventDefault();
+        if (par[1] === 'subir') subirToque = true; else descerToque = true;
+      }
+      function desligar() {
+        if (par[1] === 'subir') subirToque = false; else descerToque = false;
+      }
+      botao.addEventListener('pointerdown', ligar);
+      botao.addEventListener('pointerup', desligar);
+      botao.addEventListener('pointercancel', desligar);
+      botao.addEventListener('pointerleave', desligar);
     });
 
     var botaoConversar = document.getElementById('botao-conversar');
@@ -838,9 +917,13 @@
     if (!atual) return;
     var dados = atual.dados;
 
-    // colisores circulares empurram o jogador para fora
+    // colisores circulares empurram o jogador para fora (cenário +
+    // props sólidos do mestre: baú/barril/caixa/mesa/pedra/árvore)
+    var todosColisores = window.MESTRE
+      ? dados.colisores.concat(window.MESTRE.colisores())
+      : dados.colisores;
     for (var rodada = 0; rodada < 2; rodada++) {
-      dados.colisores.forEach(function (c) {
+      todosColisores.forEach(function (c) {
         if (c.yMin !== undefined && jogador.soloY < c.yMin) return;
         if (c.yMax !== undefined && jogador.soloY > c.yMax) return;
         var dx = jogador.pos.x - c.x;
@@ -887,6 +970,244 @@
       jogador.pos.x = limitar(jogador.pos.x, lim.minX + RAIO_JOGADOR, lim.maxX - RAIO_JOGADOR);
       jogador.pos.z = limitar(jogador.pos.z, lim.minZ + RAIO_JOGADOR, lim.maxZ - RAIO_JOGADOR);
     }
+  }
+
+  /* ================= Modo Mestre Deus: espectador =================
+     Mestre (ou solo, pra testar) vira câmera livre: o boneco some daqui
+     e da sala ({tipo:'modo'}), WASD voa no plano da câmera, Espaço sobe
+     e Q desce (E/Ctrl também), Shift acelera, arrastar gira, rodinha
+     ajusta a velocidade. Sem colisão: atravessa parede, teto e chão.
+     Ao voltar, o boneco pousa no chão sob a câmera se aquele ponto for
+     andável (contem/alturaEm do cenário); se não for (câmera fora da
+     área, sobre o mar, dentro da parede), volta pra onde estava antes
+     de virar espectador. */
+  function podeMestre() {
+    if (estado !== 'mundo') return false;
+    if (window.MULTI && window.MULTI.conectado()) {
+      return window.MULTI.ehMestre();
+    }
+    /* ainda conectando: quem entrou por código como jogador não é
+       mestre; solo/criador da sala pode (pra testar) */
+    return papelSalaEsperado !== 'jogador';
+  }
+  function atualizarBotoesMestre() {
+    var pode = podeMestre();
+    var botoes = document.getElementById('hud-mestre-botoes');
+    if (botoes) botoes.classList.toggle('escondido', !pode);
+    var dica = document.getElementById('dica-modo-mestre');
+    if (dica) dica.classList.toggle('escondido', !pode);
+    var botao = document.getElementById('botao-espectador');
+    if (botao) {
+      botao.textContent = modoEspectador ? '⚔ Personagem' : '👁 Espectador';
+      botao.classList.toggle('ativo', modoEspectador);
+      botao.setAttribute('aria-pressed', modoEspectador ? 'true' : 'false');
+    }
+    var ajuda = document.getElementById('dica-espectador');
+    if (ajuda) {
+      ajuda.classList.toggle('escondido',
+        !(modoEspectador && estado === 'mundo'));
+    }
+    document.body.classList.toggle('espectador', modoEspectador);
+  }
+  function definirVelocidadeLivre(v) {
+    cameraLivre.velocidade = limitar(v, 1.5, 40);
+    var rotulo = document.getElementById('dica-espectador-vel');
+    if (rotulo) {
+      rotulo.textContent = String(Math.round(cameraLivre.velocidade));
+    }
+  }
+  function direcaoCameraLivre() {
+    var cp = Math.cos(cameraLivre.pitch);
+    return {
+      x: -Math.sin(cameraLivre.yaw) * cp,
+      y: Math.sin(cameraLivre.pitch),
+      z: -Math.cos(cameraLivre.yaw) * cp
+    };
+  }
+  function aplicarCameraLivre() {
+    var dir = direcaoCameraLivre();
+    camera.position.copy(cameraLivre.pos);
+    alvoCamera.set(cameraLivre.pos.x + dir.x,
+      cameraLivre.pos.y + dir.y, cameraLivre.pos.z + dir.z);
+    camera.lookAt(alvoCamera);
+  }
+  function atualizarCameraLivre(dt) {
+    var frente = 0, lado = 0, vertical = 0;
+    if (!digitando()) {
+      if (teclas.KeyW || teclas.ArrowUp) frente += 1;
+      if (teclas.KeyS || teclas.ArrowDown) frente -= 1;
+      if (teclas.KeyD || teclas.ArrowRight) lado += 1;
+      if (teclas.KeyA || teclas.ArrowLeft) lado -= 1;
+      if (teclas.Space || teclas.KeyE) vertical += 1;
+      if (teclas.ControlLeft || teclas.ControlRight || teclas.KeyQ) {
+        vertical -= 1;
+      }
+    }
+    var intensidade = 1;
+    if (joystick.ativo && !digitando()) {
+      frente += -joystick.y;
+      lado += joystick.x;
+      intensidade = Math.min(1, Math.hypot(joystick.x, joystick.y) + 0.25);
+    }
+    if (subirToque) vertical += 1;
+    if (descerToque) vertical -= 1;
+    var rapido = !!(teclas.ShiftLeft || teclas.ShiftRight) || correrToque;
+    var velocidade = cameraLivre.velocidade * (rapido ? 2.6 : 1) *
+      intensidade;
+    var dir = direcaoCameraLivre();
+    var rx = Math.cos(cameraLivre.yaw), rz = -Math.sin(cameraLivre.yaw);
+    var mx = dir.x * frente + rx * lado;
+    var my = dir.y * frente + vertical;
+    var mz = dir.z * frente + rz * lado;
+    var norma = Math.hypot(mx, my, mz);
+    if (norma > 0.001) {
+      var passo = velocidade * dt / Math.max(1, norma);
+      cameraLivre.pos.x += mx * passo;
+      cameraLivre.pos.y += my * passo;
+      cameraLivre.pos.z += mz * passo;
+    }
+    /* sem colisão, mas com cerca longe pra câmera não se perder no vazio */
+    cameraLivre.pos.x = limitar(cameraLivre.pos.x, -170, 170);
+    cameraLivre.pos.z = limitar(cameraLivre.pos.z, -170, 170);
+    cameraLivre.pos.y = limitar(cameraLivre.pos.y, -3, 90);
+    aplicarCameraLivre();
+  }
+  /* chão andável sob (x,z) visto de yCamera, ou null se não der pra
+     pousar ali (fora da área andável ou chão acima da câmera) */
+  function pontoPouso(x, z, yCamera) {
+    if (!atual) return null;
+    var dados = atual.dados;
+    var referencias = [yCamera, jogador.soloY, 0];
+    for (var i = 0; i < referencias.length; i++) {
+      var ref = referencias[i];
+      var solo = alturaSolo(x, z, ref);
+      if (solo > yCamera + 0.6) continue; // chão acima da câmera: não pousa
+      if (typeof dados.contem === 'function' &&
+          !dados.contem(x, z, solo) && !dados.contem(x, z, ref)) {
+        continue;
+      }
+      return { x: x, y: solo, z: z };
+    }
+    return null;
+  }
+  function entrarEspectador() {
+    if (modoEspectador) return;
+    posAntesEspectador = {
+      x: jogador.pos.x, y: jogador.pos.y, z: jogador.pos.z,
+      soloY: jogador.soloY, rotY: jogador.rotY,
+      cenario: atual ? atual.chave : null
+    };
+    cameraLivre.pos.copy(camera.position);
+    var dx = alvoCamera.x - camera.position.x;
+    var dy = alvoCamera.y - camera.position.y;
+    var dz = alvoCamera.z - camera.position.z;
+    var norma = Math.hypot(dx, dy, dz) || 1;
+    cameraLivre.pitch = Math.asin(limitar(dy / norma, -1, 1));
+    cameraLivre.yaw = Math.atan2(-dx, -dz);
+    modoEspectador = true;
+    puloPedido = false;
+    personagem.grupo.visible = false;
+    balaoEl.classList.add('oculto');
+    if (window.MULTI) window.MULTI.definirEspectador(true);
+    atualizarBotoesMestre();
+    if (window.MESTRE) window.MESTRE.atualizarPermissao();
+    mostrarAviso('👁 Espectador: WASD voa, Espaço sobe, Q desce, ' +
+      'Shift rápido, rodinha = velocidade. M volta ao personagem.');
+  }
+  function sairEspectador(enviarParaSala) {
+    if (!modoEspectador) return;
+    var pouso = pontoPouso(cameraLivre.pos.x, cameraLivre.pos.z,
+      cameraLivre.pos.y);
+    if (pouso && cameraLivre.pos.y - pouso.y < 45) {
+      jogador.pos.set(pouso.x, pouso.y, pouso.z);
+      jogador.soloY = pouso.y;
+    } else if (posAntesEspectador && atual &&
+        posAntesEspectador.cenario === atual.chave) {
+      jogador.pos.set(posAntesEspectador.x, posAntesEspectador.y,
+        posAntesEspectador.z);
+      jogador.soloY = posAntesEspectador.soloY;
+    }
+    /* sem pouso e sem posição anterior neste cenário: fica onde está
+       (spawn do cenário atual, posto ao construir) */
+    jogador.velX = 0; jogador.velZ = 0; jogador.velY = 0;
+    jogador.noAr = false;
+    jogador.prevX = jogador.pos.x; jogador.prevZ = jogador.pos.z;
+    jogador.rotY = jogador.rotAlvo = cameraLivre.yaw + Math.PI;
+    cameraOrbita.yaw = cameraLivre.yaw;
+    cameraOrbita.pitch = 0.42;
+    modoEspectador = false;
+    subirToque = false; descerToque = false;
+    personagem.grupo.visible = true;
+    personagem.grupo.position.copy(jogador.pos);
+    personagem.grupo.rotation.y = jogador.rotY;
+    posicionarCamera(1);
+    if (enviarParaSala !== false && window.MULTI) {
+      window.MULTI.definirEspectador(false);
+      window.MULTI.enviarMovimento();
+    }
+    atualizarBotoesMestre();
+    if (window.MESTRE) window.MESTRE.atualizarPermissao();
+  }
+  function alternarEspectador() {
+    if (modoEspectador) { sairEspectador(true); return; }
+    if (!podeMestre()) {
+      mostrarAviso('👑 Só o mestre da mesa vira espectador.');
+      return;
+    }
+    entrarEspectador();
+  }
+  /* ponto andável perto da câmera p/ teleportar jogador(es): tenta o
+     chão sob a câmera e um anel de pontos em volta; último recurso é
+     onde o boneco do mestre está/estava */
+  function pontoPertoCamera() {
+    var base = modoEspectador ? cameraLivre.pos : camera.position;
+    var deslocamentos = [[0, 0], [1.4, 0], [-1.4, 0], [0, 1.4],
+      [0, -1.4], [2.2, 1.2], [-2.2, -1.2], [3, 0], [-3, 0], [0, 3], [0, -3]];
+    for (var i = 0; i < deslocamentos.length; i++) {
+      var pouso = pontoPouso(base.x + deslocamentos[i][0],
+        base.z + deslocamentos[i][1], base.y);
+      if (pouso) {
+        pouso.cenario = atual ? atual.chave : 'taberna';
+        return pouso;
+      }
+    }
+    if (atual) {
+      return { x: jogador.pos.x, y: jogador.pos.y, z: jogador.pos.z,
+        cenario: atual.chave };
+    }
+    return null;
+  }
+  /* teleporte recebido do mestre (ou aplicado em mim pelo painel) */
+  function aplicarTeleporte(pos, espalhar) {
+    if (!pos) return;
+    if (pos.cenario && atual && pos.cenario !== atual.chave) {
+      teleportePendente = pos;
+      trocarCenario(pos.cenario, 'remoto');
+      return;
+    }
+    var x = pos.x, z = pos.z;
+    if (espalhar) {
+      /* grupo inteiro no mesmo ponto: espalha um pouquinho pra não
+         nascer todo mundo dentro um do outro */
+      var jx = x + (Math.random() - 0.5) * 1.8;
+      var jz = z + (Math.random() - 0.5) * 1.8;
+      if (!atual || !atual.dados.contem ||
+          atual.dados.contem(jx, jz, pos.y)) {
+        x = jx; z = jz;
+      }
+    }
+    if (atual && atual.dados.contem &&
+        !atual.dados.contem(x, z, pos.y)) {
+      return; /* ponto fora da área andável: não teleporta pra parede */
+    }
+    jogador.soloY = alturaSolo(x, z, pos.y);
+    jogador.pos.set(x, jogador.soloY, z);
+    jogador.velX = 0; jogador.velZ = 0; jogador.velY = 0;
+    jogador.noAr = false;
+    jogador.prevX = x; jogador.prevZ = z;
+    personagem.grupo.position.copy(jogador.pos);
+    if (!modoEspectador) posicionarCamera(1);
+    if (window.MULTI) window.MULTI.enviarMovimento();
   }
 
   /* ---------------- pontos de interesse ---------------- */
@@ -1006,9 +1327,12 @@
       });
     }
 
-    // jogador: setinha na direção em que está virado
-    var jx = px(jogador.pos.x), jz = pz(jogador.pos.z);
-    var dx = Math.sin(jogador.rotY), dz = Math.cos(jogador.rotY);
+    // jogador: setinha na direção em que está virado (no espectador,
+    // a setinha é a câmera livre)
+    var posMapa = modoEspectador ? cameraLivre.pos : jogador.pos;
+    var jx = px(posMapa.x), jz = pz(posMapa.z);
+    var dx = modoEspectador ? -Math.sin(cameraLivre.yaw) : Math.sin(jogador.rotY);
+    var dz = modoEspectador ? -Math.cos(cameraLivre.yaw) : Math.cos(jogador.rotY);
     ctxMapa.fillStyle = '#e0342f';
     ctxMapa.strokeStyle = '#fff3d9';
     ctxMapa.lineWidth = 1.2;
@@ -1163,6 +1487,7 @@
     entrarNoMundo: function (personagemSalvo, ficha, sala) {
       estado = 'mundo';
       teclas = {};
+      papelSalaEsperado = sala ? (sala.papel || null) : null;
       if (personagemSalvo && personagem.aplicarAparencia) {
         /* migração: save antigo com cor fora da paleta da raça entra no
            mundo já corrigido para a cor válida mais próxima */
@@ -1213,10 +1538,16 @@
       if (window.MULTI && sala && sala.codigo) {
         window.MULTI.conectar(sala, personagemSalvo, ficha);
       }
+      atualizarBotoesMestre();
+      if (window.MESTRE) window.MESTRE.aoEntrarMundo();
     },
     voltarAoMenu: function () {
       estado = 'menu';
+      papelSalaEsperado = null;
+      if (modoEspectador) sairEspectador(false);
+      if (window.MESTRE) window.MESTRE.aoVoltarMenu();
       if (window.MULTI) window.MULTI.desconectar();
+      atualizarBotoesMestre();
       teclas = {};
       correrToque = false;
       if (botaoCorrerEl) {
@@ -1279,12 +1610,16 @@
     }
 
     var velocidade = 0;
-    if (estado === 'mundo') {
+    if (estado === 'mundo' && modoEspectador) {
+      atualizarCameraLivre(dt);
+    } else if (estado === 'mundo') {
       velocidade = atualizarJogador(dt);
     } else {
       cameraOrbita.yaw += dt * 0.07; // vitrine lenta atrás do menu
     }
-    personagem.animar(velocidade, tempo, jogador.noAr);
+    if (!modoEspectador) {
+      personagem.animar(velocidade, tempo, jogador.noAr);
+    }
     estadoAnimLocal = jogador.noAr ? 'pular'
       : velocidade > 5.2 ? 'correr'
       : velocidade > 0.35 ? 'andar' : 'parado';
@@ -1297,22 +1632,26 @@
       }
     }
 
+    var focoMundo = modoEspectador ? cameraLivre.pos : jogador.pos;
     if (atual && typeof atual.dados.atualizar === 'function') {
-      atual.dados.atualizar(tempo, dt, jogador.pos);
+      atual.dados.atualizar(tempo, dt, focoMundo);
     }
-    if (window.NPCS) window.NPCS.atualizar(tempo, dt, jogador.pos);
-    atualizarPontosInteresse();
+    if (window.NPCS) window.NPCS.atualizar(tempo, dt, focoMundo);
+    if (window.MESTRE) window.MESTRE.atualizar(dt, tempo);
+    if (!modoEspectador) atualizarPontosInteresse();
 
     // sol acompanha o jogador para a sombra não acabar; a posição é
     // encaixada numa grade fina para a sombra não "nadar" ao andar
     var gradeSombra = 0.06;
-    var solX = Math.round(jogador.pos.x / gradeSombra) * gradeSombra;
-    var solZ = Math.round(jogador.pos.z / gradeSombra) * gradeSombra;
-    sol.position.set(solX + 14, jogador.pos.y + 22, solZ + 9);
-    sol.target.position.set(solX, jogador.pos.y, solZ);
+    var solX = Math.round(focoMundo.x / gradeSombra) * gradeSombra;
+    var solZ = Math.round(focoMundo.z / gradeSombra) * gradeSombra;
+    var solY = modoEspectador
+      ? alturaSolo(focoMundo.x, focoMundo.z, focoMundo.y) : jogador.pos.y;
+    sol.position.set(solX + 14, solY + 22, solZ + 9);
+    sol.target.position.set(solX, solY, solZ);
     sol.target.updateMatrixWorld();
 
-    posicionarCamera(1 - Math.exp(-7.5 * dt));
+    if (!modoEspectador) posicionarCamera(1 - Math.exp(-7.5 * dt));
 
     tempoMapa += dt;
     var intervaloMapa = ehCelular || degrauAtual >= 3 ? 0.25 : 0.12;
@@ -1383,9 +1722,78 @@
             ? '👑 você comanda o cenário da mesa'
             : 'o mestre comanda o cenário — conversa no chat 💬';
         }
+        papelSalaEsperado = papel;
+        /* perdeu o cargo de mestre: sai do espectador e fecha o painel */
+        if (papel !== 'mestre' && modoEspectador) sairEspectador(true);
+        atualizarBotoesMestre();
+        if (window.MESTRE) window.MESTRE.atualizarPermissao();
+      },
+      /* Modo Mestre Deus: props/ações/presença vindos da sala */
+      aoProps: function (lista) {
+        if (window.MESTRE) window.MESTRE.receberProps(lista);
+      },
+      aoPropColocado: function (prop) {
+        if (window.MESTRE) window.MESTRE.propColocado(prop);
+      },
+      aoPropApagado: function (id) {
+        if (window.MESTRE) window.MESTRE.propApagado(id);
+      },
+      aoPropsLimpos: function () {
+        if (window.MESTRE) window.MESTRE.propsLimpos();
+      },
+      aoAcao: function (msg) {
+        if (window.MESTRE) window.MESTRE.receberAcao(msg);
+      },
+      aoPresenca: function () {
+        if (window.MESTRE) window.MESTRE.aoPresenca();
+      },
+      aoConectarSala: function () {
+        /* sala nova: props da sala anterior/solo não vazam pra ela;
+           a lista oficial chega em {tipo:'props'} */
+        if (window.MESTRE) window.MESTRE.limparPropsLocal();
+      },
+      ehEspectadorLocal: function () { return modoEspectador; }
+    });
+  }
+
+  /* ---------------- painel/props do mestre: ganchos do núcleo -------- */
+  if (window.MESTRE) {
+    window.MESTRE.iniciar({
+      cena: scene,
+      camera: camera,
+      canvas: canvas,
+      avisar: mostrarAviso,
+      cenarioAtual: function () { return atual ? atual.chave : 'taberna'; },
+      grupoCenario: function () { return atual ? atual.dados.grupo : null; },
+      alturaSolo: alturaSolo,
+      contem: function (x, z, yRef) {
+        if (!atual || typeof atual.dados.contem !== 'function') return null;
+        return !!atual.dados.contem(x, z, yRef);
+      },
+      trocarCenario: function (chave) { trocarCenario(chave); },
+      podeMestre: podeMestre,
+      noMundo: function () { return estado === 'mundo'; },
+      alternarEspectador: alternarEspectador,
+      ehEspectador: function () { return modoEspectador; },
+      pontoPertoCamera: pontoPertoCamera,
+      aplicarTeleporte: aplicarTeleporte,
+      posicaoCamera: function () {
+        return {
+          x: camera.position.x, y: camera.position.y, z: camera.position.z,
+          /* yaw do olhar: frente = (-sin yaw, -cos yaw) */
+          yaw: modoEspectador ? cameraLivre.yaw : cameraOrbita.yaw
+        };
       }
     });
   }
+  var botaoEspectador = document.getElementById('botao-espectador');
+  if (botaoEspectador) {
+    botaoEspectador.addEventListener('click', function () {
+      alternarEspectador();
+      botaoEspectador.blur();
+    });
+  }
+  atualizarBotoesMestre();
 
   /* ---------------- início: taberna ---------------- */
   construirCenario('taberna');

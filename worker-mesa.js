@@ -5,7 +5,23 @@
 //   qualquer outra rota     -> assets estáticos (env.ASSETS.fetch).
 //
 // Estado da sala é efêmero, só em memória do Durable Object: nada é gravado em
-// storage e sala vazia volta ao estado inicial (cenário 'taberna', sem mestre).
+// storage e sala vazia volta ao estado inicial (cenário 'taberna', sem mestre,
+// sem props).
+//
+// MODO MESTRE DEUS (só o mestre; jogador recebe {type:'erro'} não-fatal):
+//   entrada : {tipo:'modo', espectador} | {tipo:'prop-colocar', prop} |
+//             {tipo:'prop-apagar', id} | {tipo:'props-limpar'} |
+//             {tipo:'acao-jogador', alvo, acao, valor?, pos?}
+//   saída   : {tipo:'modo', id, nome, espectador} (só pros outros),
+//             {tipo:'props', props} (ao entrar e ao ser promovido a mestre),
+//             {tipo:'prop-colocado', prop} | {tipo:'prop-apagado', id} |
+//             {tipo:'props-limpos'} (pra todos, mestre incluso),
+//             {tipo:'acao', acao, valor?, pos?, de, alvo} (só pro alvo;
+//             'teleportar-todos' vai pra todos menos o mestre).
+// Compatibilidade: o protocolo antigo usa `type`; o novo usa `tipo`. Na
+// entrada os dois são aceitos (se vierem os dois, vale `tipo`) e nas
+// mensagens novas de saída os dois campos vão com o mesmo valor. Props do
+// tipo 'armadilha' NUNCA são enviadas a quem não é o mestre atual.
 // WebSocket clássico (accept() + addEventListener), sem Hibernation API: a
 // presença vive em memória e a sala é pequena/curta, então hibernar só
 // adicionaria reconstrução de estado via attachments sem ganho real aqui.
@@ -14,6 +30,13 @@ const CENARIOS = ['taberna', 'floresta', 'ilha', 'navio', 'caverna', 'cidade'];
 const EXPRESSOES = ['neutro', 'feliz', 'surpresa', 'bravo', 'piscar'];
 const ESTADOS = ['parado', 'andar', 'correr', 'pular'];
 const ATRIBUTOS = ['FOR', 'DES', 'CON', 'INT', 'SAB', 'CAR'];
+const TIPOS_PROP = [
+  'bau', 'barril', 'caixa', 'tocha', 'fogueira', 'placa', 'pedra', 'arvore',
+  'tenda', 'mesa', 'cadeira', 'portal', 'armadilha', 'tesouro',
+];
+const ACOES_JOGADOR = ['curar-tudo', 'dano', 'cura', 'xp', 'teleportar', 'teleportar-todos'];
+const MAX_PROPS = 200; // props por sala (substituir id existente não conta de novo)
+const ID_PROP = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/; // id curto do prop (1..64 chars)
 
 const MAX_JOGADORES = 12; // conexões identificadas (que já mandaram 'entrar')
 const MAX_CONEXOES = 64; // teto anti-flood incluindo pendentes ainda sem 'entrar'
@@ -187,6 +210,64 @@ function sanitizarDetalhe(valor) {
   return '';
 }
 
+// -- modo mestre deus: props e teleporte ------------------------------------
+
+function coordenada(valor, min, max) {
+  if (typeof valor !== 'number' || !Number.isFinite(valor)) return null;
+  return Math.round(Math.min(max, Math.max(min, valor)) * 1000) / 1000;
+}
+
+// Prop do mestre: whitelist estrita. x/z clampados a ±200, y a -20..60, rot
+// normalizada p/ [-pi, pi] (ausente = 0). texto só existe em 'placa' (≤80
+// chars, sem controle; vazio é omitido). cenario é opcional: se o cliente
+// mandar um válido, é guardado e ecoado (o cliente pode filtrar por cenário);
+// sem cenario o prop vale pra sala inteira. Retorna null se inválido.
+// ID duplicado SUBSTITUI o prop existente (serve pra mover/editar o prop).
+function sanitizarProp(bruto) {
+  if (!ehObjeto(bruto)) return null;
+  if (typeof bruto.id !== 'string' || !ID_PROP.test(bruto.id)) return null;
+  const tipo = typeof bruto.tipo === 'string' ? bruto.tipo : bruto.type;
+  if (!TIPOS_PROP.includes(tipo)) return null;
+  const x = coordenada(bruto.x, -200, 200);
+  const y = coordenada(bruto.y, -20, 60);
+  const z = coordenada(bruto.z, -200, 200);
+  if (x === null || y === null || z === null) return null;
+  if (bruto.rot !== undefined &&
+      (typeof bruto.rot !== 'number' || !Number.isFinite(bruto.rot))) return null;
+  const prop = {
+    id: bruto.id,
+    tipo,
+    type: tipo, // alias p/ cliente que lê `type`
+    x, y, z,
+    rot: bruto.rot === undefined ? 0 : normalizarRot(bruto.rot),
+  };
+  if (tipo === 'placa') {
+    const texto = textoLimpo(bruto.texto, 80);
+    if (texto) prop.texto = texto;
+  }
+  if (CENARIOS.includes(bruto.cenario)) prop.cenario = bruto.cenario;
+  return prop;
+}
+
+// Pos de teleporte: x/z ±200, y -20..60 (obrigatórios e finitos), rot
+// opcional normalizada (ausente = 0), cenario opcional da whitelist (ausente
+// = cenário atual da sala; presente e inválido rejeita). Null se inválida.
+function sanitizarPosTeleporte(bruta, cenarioDaSala) {
+  if (!ehObjeto(bruta)) return null;
+  const x = coordenada(bruta.x, -200, 200);
+  const y = coordenada(bruta.y, -20, 60);
+  const z = coordenada(bruta.z, -200, 200);
+  if (x === null || y === null || z === null) return null;
+  if (bruta.rot !== undefined &&
+      (typeof bruta.rot !== 'number' || !Number.isFinite(bruta.rot))) return null;
+  if (bruta.cenario !== undefined && !CENARIOS.includes(bruta.cenario)) return null;
+  return {
+    x, y, z,
+    rot: bruta.rot === undefined ? 0 : normalizarRot(bruta.rot),
+    cenario: bruta.cenario ?? cenarioDaSala,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Worker (entry): roteia /api/sala/<CODIGO>/ws para o Durable Object da sala
 // ---------------------------------------------------------------------------
@@ -233,6 +314,7 @@ export class SalaMesa {
     this.conexoes = new Map(); // id -> conexão (pendentes e identificadas)
     this.cenario = 'taberna';
     this.mestreId = null;
+    this.props = new Map(); // id -> prop colocado pelo mestre (sala vazia apaga)
     this.sequencia = 0; // ordem de entrada (para promover o mais antigo)
   }
 
@@ -258,10 +340,14 @@ export class SalaMesa {
       ordem: 0,
       nome: '',
       papel: 'jogador',
+      espectador: false, // modo mestre deus: boneco do mestre some pros outros
       personagem: null,
       pos: null,
       pv: null,
-      limites: { mover: [], chat: [], dado: [], expressao: [], pv: [], personagem: [], cenario: [] },
+      limites: {
+        mover: [], chat: [], dado: [], expressao: [], pv: [], personagem: [],
+        cenario: [], modo: [], prop: [], acao: [],
+      },
       timerEntrar: setTimeout(() => {
         if (!conexao.entrou) {
           this.enviar(conexao, {
@@ -332,10 +418,50 @@ export class SalaMesa {
       id: conexao.id,
       nome: conexao.nome,
       papel: conexao.papel,
+      espectador: conexao.espectador === true,
       personagem: conexao.personagem,
       pos: conexao.pos,
       pv: conexao.pv,
     };
+  }
+
+  // Erro não-fatal das mensagens novas (type + tipo, p/ os dois clientes).
+  erro(conexao, mensagem) {
+    this.enviar(conexao, { type: 'erro', tipo: 'erro', mensagem });
+  }
+
+  // Props que esta conexão pode ver: 'armadilha' só o mestre atual recebe.
+  propsVisiveis(conexao) {
+    const ehMestre = conexao.papel === 'mestre' && this.mestreId === conexao.id;
+    return [...this.props.values()].filter(
+      (prop) => ehMestre || prop.tipo !== 'armadilha',
+    );
+  }
+
+  enviarProps(conexao) {
+    this.enviar(conexao, {
+      type: 'props',
+      tipo: 'props',
+      props: this.propsVisiveis(conexao),
+    });
+  }
+
+  // Broadcast p/ todos os identificados; soMestre=true entrega só ao mestre
+  // (mudanças em armadilha). Inclui quem mandou: é a confirmação autoritativa.
+  transmitirProp(mensagem, soMestre = false) {
+    for (const conexao of this.jogadores()) {
+      if (soMestre && conexao.id !== this.mestreId) continue;
+      this.enviar(conexao, mensagem);
+    }
+  }
+
+  // Anúncio de sistema no chat da sala (XP dado, teleporte em massa).
+  anunciar(texto) {
+    this.transmitir(
+      { type: 'chat', tipo: 'chat', id: null, nome: 'Sistema', sistema: true, texto },
+      null,
+      true,
+    );
   }
 
   // Rate limit por janela deslizante; excesso é ignorado, sem derrubar.
@@ -379,8 +505,11 @@ export class SalaMesa {
     if (msg.papel === 'mestre' && !mestrePresente) {
       conexao.papel = 'mestre';
       this.mestreId = conexao.id;
+      // Reconexão do mestre já em modo espectador (opcional no 'entrar').
+      conexao.espectador = msg.espectador === true;
     } else {
       conexao.papel = 'jogador';
+      conexao.espectador = false;
     }
 
     conexao.entrou = true;
@@ -391,9 +520,12 @@ export class SalaMesa {
       type: 'bemvindo',
       id: conexao.id,
       papel: conexao.papel,
+      espectador: conexao.espectador,
       cenario: this.cenario,
       jogadores: this.jogadores().map((c) => this.retrato(c)),
     });
+    // Logo após o bemvindo: props da sala (armadilha só se for o mestre).
+    this.enviarProps(conexao);
     this.transmitir({ type: 'entrou', jogador: this.retrato(conexao) }, conexao);
   }
 
@@ -414,13 +546,19 @@ export class SalaMesa {
       // Sala vazia se apaga: próximo uso do código começa do zero.
       this.cenario = 'taberna';
       this.mestreId = null;
+      this.props.clear();
       return;
     }
     if (eraMestre) {
       const promovido = restantes[0]; // jogador mais antigo
       promovido.papel = 'mestre';
+      promovido.espectador = false;
       this.mestreId = promovido.id;
-      this.transmitir({ type: 'mestre', id: promovido.id, nome: promovido.nome });
+      this.transmitir({
+        type: 'mestre', id: promovido.id, nome: promovido.nome, espectador: false,
+      });
+      // O novo mestre ainda não tinha as armadilhas: lista completa p/ ele.
+      this.enviarProps(promovido);
     }
   }
 
@@ -444,19 +582,22 @@ export class SalaMesa {
     } catch {
       return; // JSON inválido é ignorado
     }
-    if (!ehObjeto(msg) || typeof msg.type !== 'string') return;
+    if (!ehObjeto(msg)) return;
+    // Protocolo antigo usa `type`, o do mestre deus usa `tipo`: aceita os dois.
+    const tipoMsg = typeof msg.tipo === 'string' ? msg.tipo : msg.type;
+    if (typeof tipoMsg !== 'string') return;
 
-    if (msg.type === 'ping') {
+    if (tipoMsg === 'ping') {
       this.enviar(conexao, { type: 'pong' });
       return;
     }
-    if (msg.type === 'entrar') {
+    if (tipoMsg === 'entrar') {
       this.aoEntrar(conexao, msg);
       return;
     }
     if (!conexao.entrou) return; // resto só depois de entrar
 
-    switch (msg.type) {
+    switch (tipoMsg) {
       case 'mover': {
         if (!this.permitir(conexao, 'mover', 25, 1000)) return;
         conexao.pos = sanitizarPos(msg, conexao.pos, this.cenario);
@@ -573,6 +714,181 @@ export class SalaMesa {
           },
           conexao,
         );
+        break;
+      }
+
+      // -- modo mestre deus (tudo abaixo é só do mestre) ---------------------
+
+      case 'modo': {
+        if (!this.permitir(conexao, 'modo', 20, 10_000)) return;
+        if (conexao.papel !== 'mestre') {
+          this.erro(conexao, 'só o mestre pode usar o modo espectador');
+          return;
+        }
+        if (typeof msg.espectador !== 'boolean') {
+          this.erro(conexao, 'espectador deve ser true ou false');
+          return;
+        }
+        if (conexao.espectador === msg.espectador) return; // sem mudança, sem broadcast
+        conexao.espectador = msg.espectador;
+        // Só pros outros: o boneco do mestre some/aparece na tela deles.
+        this.transmitir(
+          {
+            type: 'modo', tipo: 'modo',
+            id: conexao.id, nome: conexao.nome, espectador: conexao.espectador,
+          },
+          conexao,
+        );
+        break;
+      }
+
+      case 'prop-colocar': {
+        // Teto alto p/ carregar uma cena salva de uma vez (até 200 props).
+        if (!this.permitir(conexao, 'prop', 300, 10_000)) return;
+        if (conexao.papel !== 'mestre') {
+          this.erro(conexao, 'só o mestre pode colocar props');
+          return;
+        }
+        const prop = sanitizarProp(msg.prop);
+        if (!prop) {
+          this.erro(conexao, 'prop inválido');
+          return;
+        }
+        const anterior = this.props.get(prop.id);
+        if (!anterior && this.props.size >= MAX_PROPS) {
+          this.erro(conexao, `limite de ${MAX_PROPS} props por sala`);
+          return;
+        }
+        this.props.set(prop.id, prop); // id duplicado substitui (mover/editar)
+        if (prop.tipo === 'armadilha') {
+          // Jogadores nunca recebem armadilha; se o prop era visível e virou
+          // armadilha, eles recebem o apagado p/ sumir da tela deles.
+          if (anterior && anterior.tipo !== 'armadilha') {
+            for (const jogador of this.jogadores()) {
+              if (jogador.id !== this.mestreId) {
+                this.enviar(jogador, {
+                  type: 'prop-apagado', tipo: 'prop-apagado', id: prop.id,
+                });
+              }
+            }
+          }
+          this.transmitirProp(
+            { type: 'prop-colocado', tipo: 'prop-colocado', prop }, true,
+          );
+        } else {
+          this.transmitirProp({ type: 'prop-colocado', tipo: 'prop-colocado', prop });
+        }
+        break;
+      }
+
+      case 'prop-apagar': {
+        if (!this.permitir(conexao, 'prop', 300, 10_000)) return;
+        if (conexao.papel !== 'mestre') {
+          this.erro(conexao, 'só o mestre pode apagar props');
+          return;
+        }
+        if (typeof msg.id !== 'string' || !ID_PROP.test(msg.id)) {
+          this.erro(conexao, 'id de prop inválido');
+          return;
+        }
+        const prop = this.props.get(msg.id);
+        if (!prop) return; // já não existe: nada a apagar nem a anunciar
+        this.props.delete(msg.id);
+        this.transmitirProp(
+          { type: 'prop-apagado', tipo: 'prop-apagado', id: msg.id },
+          prop.tipo === 'armadilha',
+        );
+        break;
+      }
+
+      case 'props-limpar': {
+        if (!this.permitir(conexao, 'prop', 300, 10_000)) return;
+        if (conexao.papel !== 'mestre') {
+          this.erro(conexao, 'só o mestre pode limpar os props');
+          return;
+        }
+        this.props.clear();
+        this.transmitirProp({ type: 'props-limpos', tipo: 'props-limpos' });
+        break;
+      }
+
+      case 'acao-jogador': {
+        if (!this.permitir(conexao, 'acao', 60, 10_000)) return;
+        if (conexao.papel !== 'mestre') {
+          this.erro(conexao, 'só o mestre pode aplicar ações em jogadores');
+          return;
+        }
+        if (!ACOES_JOGADOR.includes(msg.acao)) {
+          this.erro(conexao, 'ação inválida');
+          return;
+        }
+        const acao = msg.acao;
+
+        // Valor: obrigatório e finito p/ dano/cura/xp, clampado à faixa.
+        let valor;
+        if (acao === 'dano' || acao === 'cura' || acao === 'xp') {
+          if (typeof msg.valor !== 'number' || !Number.isFinite(msg.valor)) {
+            this.erro(conexao, 'valor inválido');
+            return;
+          }
+          valor = numeroLimitado(msg.valor, 1, acao === 'xp' ? 100_000 : 999, 1, true);
+        }
+
+        // Pos: obrigatória p/ teleportes, clampada e com cenário da whitelist.
+        let pos;
+        if (acao === 'teleportar' || acao === 'teleportar-todos') {
+          pos = sanitizarPosTeleporte(msg.pos, this.cenario);
+          if (!pos) {
+            this.erro(conexao, 'posição de teleporte inválida');
+            return;
+          }
+        }
+
+        const montarAcao = (alvoId) => {
+          const mensagem = {
+            type: 'acao', tipo: 'acao', acao, de: conexao.nome, alvo: alvoId,
+          };
+          if (valor !== undefined) mensagem.valor = valor;
+          if (pos !== undefined) mensagem.pos = pos;
+          return mensagem;
+        };
+
+        if (acao === 'teleportar-todos') {
+          // Alvo é ignorado; vai pra todos menos o mestre. O cenário da sala
+          // acompanha (quem entrar depois já cai no cenário do grupo).
+          this.cenario = pos.cenario;
+          for (const jogador of this.jogadores()) {
+            jogador.pos.cenario = pos.cenario;
+            if (jogador.id === conexao.id) continue;
+            jogador.pos.x = pos.x;
+            jogador.pos.y = pos.y;
+            jogador.pos.z = pos.z;
+            jogador.pos.rot = pos.rot;
+            this.enviar(jogador, montarAcao(jogador.id));
+          }
+          this.anunciar(`🌀 O mestre ${conexao.nome} teleportou o grupo para ${pos.cenario}.`);
+          break;
+        }
+
+        const alvo = typeof msg.alvo === 'string'
+          ? this.conexoes.get(msg.alvo)
+          : undefined;
+        if (!alvo || !alvo.entrou) {
+          this.erro(conexao, 'jogador alvo não encontrado');
+          return;
+        }
+        if (acao === 'teleportar') {
+          alvo.pos.x = pos.x;
+          alvo.pos.y = pos.y;
+          alvo.pos.z = pos.z;
+          alvo.pos.rot = pos.rot;
+          alvo.pos.cenario = pos.cenario;
+        }
+        this.enviar(alvo, montarAcao(alvo.id));
+        // Anúncio só onde faz sentido; dano/cura/curar-tudo não viram spam.
+        if (acao === 'xp') {
+          this.anunciar(`⭐ ${alvo.nome} recebeu ${valor} XP do mestre ${conexao.nome}.`);
+        }
         break;
       }
 

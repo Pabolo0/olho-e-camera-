@@ -13,6 +13,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/estilo.css">
 <link rel="stylesheet" href="css/menu.css">
+<link rel="stylesheet" href="css/mestre.css">
 </head>
 <body>
 
@@ -43,6 +44,15 @@
   <span>arrastar o mouse: câmera</span>
   <span>rodinha: zoom</span>
   <span><kbd>E</kbd> conversar</span>
+  <span id="dica-modo-mestre" class="escondido"><kbd>M</kbd> modo mestre deus 👑</span>
+</aside>
+
+<!-- Ajuda da câmera livre (modo espectador do mestre) -->
+<aside id="dica-espectador" class="painel escondido" aria-label="Controles do espectador">
+  <span>👁 <strong>Espectador</strong> — câmera livre</span>
+  <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> voar · <kbd>Espaço</kbd> sobe · <kbd>Q</kbd> desce</span>
+  <span><kbd>Shift</kbd> rápido · arrastar gira · rodinha = velocidade (<span id="dica-espectador-vel">9</span> m/s)</span>
+  <span><kbd>M</kbd> voltar ao personagem (pousa sob a câmera)</span>
 </aside>
 
 <!-- Barra inferior: cenários + comando -->
@@ -78,6 +88,13 @@
   <button type="button" id="botao-pular" aria-label="Pular">
     <span class="botao-toque-icone">⤒</span><span class="botao-toque-rotulo">pular</span>
   </button>
+  <!-- subir/descer da câmera livre (só no modo espectador) -->
+  <button type="button" id="botao-descer" aria-label="Descer a câmera">
+    <span class="botao-toque-icone">⤓</span><span class="botao-toque-rotulo">descer</span>
+  </button>
+  <button type="button" id="botao-subir" aria-label="Subir a câmera">
+    <span class="botao-toque-icone">⤒</span><span class="botao-toque-rotulo">subir</span>
+  </button>
 </div>
 
 <!-- Tela "vire o celular" (só em aparelho touch em retrato; desktop nunca vê) -->
@@ -109,12 +126,99 @@
     <button type="button" id="botao-chat" title="Chat da mesa">💬 Chat<span id="chat-badge" class="escondido">0</span></button>
     <button type="button" id="botao-voltar-menu" title="Voltar ao menu inicial">☰ Menu</button>
   </div>
+  <div id="hud-mestre-botoes" class="escondido">
+    <button type="button" id="botao-painel-mestre" title="Painel do mestre">👑 Mestre</button>
+    <button type="button" id="botao-espectador" title="Virar espectador: câmera livre, sem boneco (tecla M)" aria-pressed="false">👁 Espectador</button>
+  </div>
   <div id="hud-qualidade-linha">
     <button type="button" id="botao-qualidade-hud" title="Qualidade gráfica (toque para trocar)">⚙ Qualidade: Automático</button>
     <button type="button" id="botao-tela-cheia-hud" title="Tela cheia (deita o celular)" aria-label="Tela cheia">⛶</button>
   </div>
 </aside>
 
+
+<!-- Painel do Mestre Deus (só mestre da sala; solo também, pra testar) -->
+<aside id="painel-mestre" class="painel escondido" aria-label="Painel do mestre">
+  <div class="mestre-cabecalho">
+    <span class="rotulo">👑 painel do mestre</span>
+    <button type="button" id="botao-fechar-mestre" aria-label="Fechar painel do mestre">✕</button>
+  </div>
+  <nav id="mestre-abas" aria-label="Seções do painel do mestre">
+    <button type="button" data-aba="cenario">🗺️ Cenário</button>
+    <button type="button" data-aba="props" class="ativo">🧰 Props</button>
+    <button type="button" data-aba="jogadores">⚔ Jogadores</button>
+    <button type="button" data-aba="encontro">🐉 Encontro</button>
+    <button type="button" data-aba="dado">🤫 Dado</button>
+  </nav>
+
+  <section class="mestre-secao escondido" data-secao="cenario">
+    <p class="mestre-nota">Troca o cenário <strong>para todo o grupo</strong>.</p>
+    <div id="mestre-cenarios">
+      <button type="button" data-cenario="taberna">🍺 Taberna</button>
+      <button type="button" data-cenario="floresta">🌲 Floresta</button>
+      <button type="button" data-cenario="ilha">🏝 Ilha</button>
+      <button type="button" data-cenario="navio">🏴‍☠️ Navio Pirata</button>
+      <button type="button" data-cenario="caverna">🕳 Caverna</button>
+      <button type="button" data-cenario="cidade">🏰 Cidade</button>
+    </div>
+  </section>
+
+  <section class="mestre-secao" data-secao="props">
+    <p class="mestre-nota">Escolhe um prop e <strong>clica/toca no chão</strong> para colocar. <kbd>R</kbd> gira o próximo. Armadilha ⚠️ só você vê.</p>
+    <div id="mestre-paleta"></div>
+    <div id="mestre-placa-linha" class="escondido">
+      <label for="mestre-placa-texto">Texto da placa</label>
+      <input id="mestre-placa-texto" type="text" maxlength="60" value="Cuidado!" autocomplete="off">
+    </div>
+    <div class="mestre-linha-botoes">
+      <button type="button" id="mestre-botao-girar">↻ Girar <span id="mestre-girar-rotulo">0°</span></button>
+      <button type="button" id="mestre-botao-apagar">🗑️ Apagar</button>
+      <button type="button" id="mestre-botao-limpar">🧹 Limpar todos</button>
+    </div>
+  </section>
+
+  <section class="mestre-secao escondido" data-secao="jogadores">
+    <div class="mestre-linha-valor">
+      <label for="mestre-valor-acao">Valor (dano/cura/XP)</label>
+      <input id="mestre-valor-acao" type="number" min="0" max="99999" step="1" value="10">
+    </div>
+    <ul id="mestre-jogadores"></ul>
+    <button type="button" id="mestre-teleportar-todos" class="mestre-botao-largo">🌀 Teleportar todos pra perto da câmera</button>
+    <p class="mestre-nota">“Trazer” teleporta um jogador pra perto da sua câmera. Dano/cura/XP o jogador aplica na ficha dele e sincroniza.</p>
+  </section>
+
+  <section class="mestre-secao escondido" data-secao="encontro">
+    <div class="mestre-linha-valor">
+      <label for="mestre-niveis">Níveis do grupo</label>
+      <input id="mestre-niveis" type="text" value="5" autocomplete="off" aria-label="Níveis dos jogadores, separados por vírgula">
+      <button type="button" id="mestre-niveis-sala" title="Usar os níveis de quem está na sala">↻ sala</button>
+    </div>
+    <div id="mestre-monstros"></div>
+    <button type="button" id="mestre-adicionar-monstro" class="mestre-botao-largo">+ Adicionar monstro</button>
+    <div id="mestre-encontro-resultado"></div>
+    <button type="button" id="mestre-dar-xp-encontro" class="mestre-botao-largo">⭐ Dar XP a cada jogador</button>
+  </section>
+
+  <section class="mestre-secao escondido" data-secao="dado">
+    <p class="mestre-nota">Rola <strong>só pra você</strong> — a mesa não vê. Revela no chat quando quiser.</p>
+    <div id="mestre-dado-botoes">
+      <button type="button" data-dado="4">d4</button>
+      <button type="button" data-dado="6">d6</button>
+      <button type="button" data-dado="8">d8</button>
+      <button type="button" data-dado="10">d10</button>
+      <button type="button" data-dado="12">d12</button>
+      <button type="button" data-dado="20">d20</button>
+      <button type="button" data-dado="100">d100</button>
+    </div>
+    <div class="mestre-linha-valor">
+      <label for="mestre-dado-mod">Modificador</label>
+      <input id="mestre-dado-mod" type="number" min="-20" max="20" step="1" value="0">
+    </div>
+    <div id="mestre-dado-resultado" aria-live="polite">—</div>
+    <ul id="mestre-dado-historico"></ul>
+    <button type="button" id="mestre-dado-revelar" class="mestre-botao-largo" disabled>🎲 Revelar no chat</button>
+  </section>
+</aside>
 
 <!-- Sala online: quem está na mesa -->
 <aside id="painel-sala" class="painel escondido" aria-label="Jogadores na sala">
@@ -464,6 +568,7 @@
 <script src="js/criacao.js"></script>
 <script src="js/npcs.js"></script>
 <script src="js/multiplayer.js"></script>
+<script src="js/mestre.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

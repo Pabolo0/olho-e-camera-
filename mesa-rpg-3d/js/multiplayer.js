@@ -3,9 +3,18 @@
    desconectar(), atualizar(dt, tempo), definirCenarioLocal(chave),
    pedirCenario(chave), enviarDado(formula, resultado, detalhe),
    enviarExpressao(nome), enviarPv(atual, max), enviarPersonagem(personagem),
-   conectado(), ehMestre(), estado() }.
+   conectado(), ehMestre(), estado(),
+   definirEspectador(bool), colocarProp(prop), apagarProp(id),
+   limparProps(), acaoJogador(alvo, acao, valor, pos), jogadores(),
+   registrarSistema(texto) }.
    Ganchos (js/app.js): { cena, posicaoLocal(), aoCenarioRemoto(chave),
-   aoAviso(texto), aoDado(msg), aoExpressaoLocal(nome), aoPapel(papel) }.
+   aoAviso(texto), aoDado(msg), aoExpressaoLocal(nome), aoPapel(papel),
+   aoProps(lista), aoPropColocado(prop), aoPropApagado(id),
+   aoPropsLimpos(), aoAcao(msg), aoPresenca(), aoConectarSala(),
+   ehEspectadorLocal() }.
+   Modo Mestre Deus: as mensagens novas usam {tipo:...} (o resto do
+   protocolo antigo usa {type:...}); na leitura aceitamos os dois.
+   Presença traz espectador: boneco de quem está espectador some. 
    NPCs continuam locais: aqui só entram os bonecos dos outros jogadores.
    Sem servidor (arquivo local, offline, sala cheia): aviso honesto e o
    jogo segue solo, sem travar. */
@@ -183,6 +192,7 @@
       id: jogador.id,
       nome: jogador.nome || 'Aventureiro',
       papel: jogador.papel || 'jogador',
+      espectador: !!jogador.espectador,
       personagem: jogador.personagem || {},
       pv: jogador.pv || { atual: 1, max: 1 },
       boneco: boneco,
@@ -237,7 +247,9 @@
   }
 
   function atualizarVisibilidade(registro) {
-    registro.boneco.grupo.visible = registro.cenario === cenarioLocal;
+    /* espectador (mestre deus) não tem boneco no mundo */
+    registro.boneco.grupo.visible = !registro.espectador &&
+      registro.cenario === cenarioLocal;
   }
   function atualizarVisibilidades() {
     Object.keys(remotos).forEach(function (id) { atualizarVisibilidade(remotos[id]); });
@@ -294,7 +306,7 @@
           : 'conectando…';
     }
     lista.innerHTML = '';
-    function item(nome, papel, personagem, pv, eu) {
+    function item(nome, papel, personagem, pv, eu, espectador) {
       var li = document.createElement('li');
       var d = window.DND;
       var classe = personagem && d && d.CLASSES && d.CLASSES[personagem.classe]
@@ -303,24 +315,29 @@
         (eu ? ' (você)' : '') +
         ' · Nv ' + ((personagem && personagem.nivel) || 1) +
         (classe ? ' ' + classe : '') +
-        (pv ? ' · ❤️ ' + pv.atual + '/' + pv.max : '');
+        (pv ? ' · ❤️ ' + pv.atual + '/' + pv.max : '') +
+        (espectador ? ' · 👁' : '');
       lista.appendChild(li);
     }
     if (estadoConexao === 'online' || meuId) {
       item((personagemLocal && personagemLocal.nome) || 'Você',
-        meuPapel, personagemLocal, pvLocal, true);
+        meuPapel, personagemLocal, pvLocal, true,
+        !!(ganchos && ganchos.ehEspectadorLocal && ganchos.ehEspectadorLocal()));
     }
     Object.keys(remotos).forEach(function (id) {
       var r = remotos[id];
-      item(r.nome, r.papel, r.personagem, r.pv, false);
+      item(r.nome, r.papel, r.personagem, r.pv, false, r.espectador);
     });
+    if (ganchos && ganchos.aoPresenca) ganchos.aoPresenca();
   }
 
   /* ---------------- mensagens do servidor ---------------- */
   function tratarMensagem(msg) {
-    if (!msg || typeof msg.type !== 'string') return;
+    if (!msg) return;
+    var tipo = msg.tipo || msg.type;
+    if (typeof tipo !== 'string') return;
     var registro;
-    switch (msg.type) {
+    switch (tipo) {
       case 'bemvindo':
         meuId = msg.id;
         meuPapel = msg.papel;
@@ -334,6 +351,14 @@
         linhaChat('sistema', null, 'Conectado à sala ' + salaAtual.codigo +
           (meuPapel === 'mestre' ? ' como mestre 👑' : '') + '.');
         if (ganchos && ganchos.aoPapel) ganchos.aoPapel(meuPapel);
+        if (Array.isArray(msg.props) && ganchos && ganchos.aoProps) {
+          ganchos.aoProps(msg.props);
+        }
+        /* reconectou já espectador: a sala precisa saber de novo */
+        if (ganchos && ganchos.ehEspectadorLocal &&
+            ganchos.ehEspectadorLocal()) {
+          enviar({ tipo: 'modo', espectador: true });
+        }
         /* mestre impõe o cenário inicial que escolheu; jogador acompanha
            o cenário atual da sala */
         if (meuPapel === 'mestre') {
@@ -436,11 +461,14 @@
         if (msg.id === meuId) {
           meuPapel = 'mestre';
           avisar('👑 O mestre saiu — você virou o mestre da mesa!');
-          if (ganchos && ganchos.aoPapel) ganchos.aoPapel(meuPapel);
         } else {
           meuPapel = 'jogador';
           linhaChat('sistema', null, '👑 ' + (msg.nome || 'Alguém') +
             ' virou o mestre da mesa.');
+        }
+        if (ganchos && ganchos.aoPapel) ganchos.aoPapel(meuPapel);
+        if (Array.isArray(msg.props) && ganchos && ganchos.aoProps) {
+          ganchos.aoProps(msg.props);
         }
         atualizarPresenca();
         break;
@@ -455,6 +483,48 @@
           limparRemotos();
           atualizarPresenca();
         }
+        break;
+      case 'modo':
+        /* alguém virou espectador/personagem (presença) */
+        registro = remotos[msg.id];
+        if (registro) {
+          registro.espectador = !!msg.espectador;
+          atualizarVisibilidade(registro);
+          linhaChat('sistema', null, registro.espectador
+            ? '👁 ' + registro.nome + ' virou espectador.'
+            : '⚔ ' + registro.nome + ' voltou ao personagem.');
+        }
+        atualizarPresenca();
+        break;
+      case 'presenca':
+        (msg.jogadores || []).forEach(function (j) {
+          var r = remotos[j.id];
+          if (r) {
+            r.espectador = !!j.espectador;
+            if (j.pv) r.pv = j.pv;
+            atualizarVisibilidade(r);
+            desenharPlaquinha(r);
+          }
+        });
+        atualizarPresenca();
+        break;
+      case 'props':
+        if (ganchos && ganchos.aoProps) ganchos.aoProps(msg.props || []);
+        break;
+      case 'prop-colocado':
+        if (ganchos && ganchos.aoPropColocado) ganchos.aoPropColocado(msg.prop);
+        break;
+      case 'prop-apagado':
+        if (ganchos && ganchos.aoPropApagado) ganchos.aoPropApagado(msg.id);
+        break;
+      case 'props-limpos':
+        if (ganchos && ganchos.aoPropsLimpos) ganchos.aoPropsLimpos();
+        break;
+      case 'acao':
+        /* ação do mestre em mim: aplicar na ficha/posição e sincronizar
+           é trabalho do núcleo/painel (gancho aoAcao) */
+        if (msg.alvo && meuId && msg.alvo !== meuId) break;
+        if (ganchos && ganchos.aoAcao) ganchos.aoAcao(msg);
         break;
       case 'pong':
         break;
@@ -595,6 +665,7 @@
         try { antigo.close(); } catch (e) { /* segue */ }
       }
       limparRemotos();
+      if (ganchos && ganchos.aoConectarSala) ganchos.aoConectarSala();
       abrirSocket();
       atualizarPresenca();
     },
@@ -651,6 +722,8 @@
     },
     enviarMovimento: function () {
       if (estadoConexao !== 'online') return;
+      if (ganchos && ganchos.ehEspectadorLocal &&
+          ganchos.ehEspectadorLocal()) return;
       var p = posicaoLocal();
       enviar({
         type: 'mover', x: p.x, y: p.y, z: p.z, rot: p.rot,
@@ -691,6 +764,49 @@
         personagem: cfgPublica(personagem)
       });
       atualizarPresenca();
+    },
+    /* ----- Modo Mestre Deus (protocolo {tipo:...}) ----- */
+    definirEspectador: function (espectador) {
+      atualizarPresenca();
+      return enviar({ tipo: 'modo', espectador: !!espectador });
+    },
+    colocarProp: function (prop) {
+      return enviar({ tipo: 'prop-colocar', prop: prop });
+    },
+    apagarProp: function (id) {
+      return enviar({ tipo: 'prop-apagar', id: id });
+    },
+    limparProps: function () {
+      return enviar({ tipo: 'props-limpar' });
+    },
+    acaoJogador: function (alvo, acao, valor, pos) {
+      var msg = { tipo: 'acao-jogador', alvo: alvo, acao: acao };
+      if (valor != null) msg.valor = valor;
+      if (pos) msg.pos = pos;
+      return enviar(msg);
+    },
+    registrarSistema: function (texto) {
+      linhaChat('sistema', null, texto);
+    },
+    jogadores: function () {
+      if (estadoConexao === 'solo' || !salaAtual) return [];
+      var lista = [{
+        id: meuId,
+        nome: (personagemLocal && personagemLocal.nome) || 'Você',
+        papel: meuPapel, eu: true,
+        espectador: !!(ganchos && ganchos.ehEspectadorLocal &&
+          ganchos.ehEspectadorLocal()),
+        personagem: personagemLocal || {}, pv: pvLocal
+      }];
+      Object.keys(remotos).forEach(function (id) {
+        var r = remotos[id];
+        lista.push({
+          id: r.id, nome: r.nome, papel: r.papel, eu: false,
+          espectador: !!r.espectador,
+          personagem: r.personagem || {}, pv: r.pv
+        });
+      });
+      return lista;
     },
     conectado: function () { return estadoConexao === 'online'; },
     ehMestre: function () { return estadoConexao === 'online' && meuPapel === 'mestre'; },

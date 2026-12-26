@@ -2198,10 +2198,44 @@
   ligarEventos();
   mostrarTela('tela-menu');
 
+  /* Ação do mestre aplicada na MINHA ficha (dano/cura/curar-tudo/xp):
+     mexe PV/XP/nível, salva, atualiza HUD e sincroniza com a sala
+     (atualizarPersonagemNoMundo manda personagem + PV). A conta pura
+     mora no js/mestre.js (aplicarAcaoFicha, testável isolada). */
+  function aplicarAcaoMestre(acao, valor) {
+    if (!estadoMundo) return null;
+    var personagem = estadoMundo.personagem;
+    var d = DND();
+    var resultado;
+    if (window.MESTRE && window.MESTRE.aplicarAcaoFicha) {
+      resultado = window.MESTRE.aplicarAcaoFicha({
+        pvAtual: estadoMundo.pvAtual, pvMax: estadoMundo.ficha.pvMax,
+        xp: personagem.xp || 0, nivel: personagem.nivel || 1
+      }, acao, valor, d && d.nivelPorXp);
+    } else {
+      return null;
+    }
+    estadoMundo.pvAtual = resultado.pvAtual;
+    personagem.xp = resultado.xp;
+    personagem.nivel = resultado.nivel;
+    atualizarPersonagemNoMundo();
+    resultado.nome = personagem.nome || 'Aventureiro';
+    return resultado;
+  }
+  function estadoAtual() {
+    if (!estadoMundo) return null;
+    return {
+      personagem: estadoMundo.personagem, ficha: estadoMundo.ficha,
+      pvAtual: estadoMundo.pvAtual, sala: estadoMundo.sala
+    };
+  }
+
   window.CRIACAO = {
     mostrarHUD: mostrarHUD,
     registrarRolagem: registrarRolagem,
     estaAberto: estaAberto,
+    aplicarAcaoMestre: aplicarAcaoMestre,
+    estadoAtual: estadoAtual,
     abrirMenu: function () { mostrarTela('tela-menu'); },
     fecharFicha: fecharFicha
   };
