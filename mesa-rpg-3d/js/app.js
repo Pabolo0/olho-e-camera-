@@ -4,11 +4,13 @@
 (function () {
   'use strict';
 
-  var VEL_ANDAR = 4.2;
-  var VEL_CORRER = 7.5;
+  var velAndar = 4.2;    // ajustado pelo deslocamento da raça (ficha)
+  var velCorrer = 7.5;
   var RAIO_JOGADOR = 0.35;
   var GRAVIDADE = 19;
-  var FORCA_PULO = 7.4;
+  var forcaPulo = 7.4;   // ajustado pelo modificador de FOR
+  var alturaOlho = 1.4;  // alvo da câmera, proporcional à altura do personagem
+  var estado = 'menu';   // 'menu' (mundo ao fundo) | 'mundo' (jogando)
 
   /* ---------------- DOM ---------------- */
   var canvas = document.getElementById('cena');
@@ -20,7 +22,6 @@
   var campoComando = document.getElementById('campo-comando');
   var botaoMicrofone = document.getElementById('botao-microfone');
   var botoesCenarios = Array.prototype.slice.call(document.querySelectorAll('#botoes-cenarios button'));
-  var telaInicial = document.getElementById('tela-inicial');
   var minimapa = document.getElementById('minimapa');
   var ctxMapa = minimapa.getContext('2d');
 
@@ -172,7 +173,7 @@
     } else {
       camera.position.lerp(destino, suavidade);
     }
-    var alvoDestino = new THREE.Vector3(jogador.pos.x, jogador.pos.y + 1.4, jogador.pos.z);
+    var alvoDestino = new THREE.Vector3(jogador.pos.x, jogador.pos.y + alturaOlho, jogador.pos.z);
     if (suavidade >= 1) alvoCamera.copy(alvoDestino);
     else alvoCamera.lerp(alvoDestino, Math.min(1, suavidade * 1.6));
     camera.lookAt(alvoCamera);
@@ -227,7 +228,9 @@
   var joystick = { x: 0, y: 0, ativo: false };
 
   function digitando() {
-    return document.activeElement === campoComando;
+    if (document.activeElement === campoComando) return true;
+    // menu/criador/ficha abertos: WASD não move o boneco
+    return !!(window.CRIACAO && window.CRIACAO.estaAberto && window.CRIACAO.estaAberto());
   }
 
   window.addEventListener('keydown', function (e) {
@@ -298,7 +301,7 @@
       if (teclas.KeyD || teclas.ArrowRight) lado += 1;
       if (teclas.KeyA || teclas.ArrowLeft) lado -= 1;
     }
-    if (joystick.ativo) {
+    if (joystick.ativo && !digitando() && estado === 'mundo') {
       frente += -joystick.y;
       lado += joystick.x;
     }
@@ -306,7 +309,7 @@
     var intensidade = Math.min(1, Math.hypot(frente, lado));
     var correndo = !!(teclas.ShiftLeft || teclas.ShiftRight) ||
       (joystick.ativo && intensidade > 0.92);
-    var velocidadeMax = (correndo ? VEL_CORRER : VEL_ANDAR) * intensidade;
+    var velocidadeMax = (correndo ? velCorrer : velAndar) * intensidade;
 
     // direção relativa ao yaw da câmera
     var fx = -Math.sin(cameraOrbita.yaw), fz = -Math.cos(cameraOrbita.yaw);
@@ -326,7 +329,7 @@
 
     // pulo e gravidade (chão em y = 0)
     if (puloPedido && !jogador.noAr) {
-      jogador.velY = FORCA_PULO;
+      jogador.velY = forcaPulo;
       jogador.noAr = true;
     }
     puloPedido = false;
@@ -607,10 +610,56 @@
     });
   })();
 
-  /* ---------------- tela inicial ---------------- */
-  document.getElementById('botao-entrar').addEventListener('click', function () {
-    telaInicial.classList.add('oculta');
-  });
+  /* ---------------- ponte com menu/criador (js/criacao.js) ---------------- */
+  window.MESA = {
+    trocarCenario: trocarCenario,
+    mostrarAviso: mostrarAviso,
+    entrarNoMundo: function (personagemSalvo, ficha, sala) {
+      estado = 'mundo';
+      teclas = {};
+      if (personagemSalvo && personagem.aplicarAparencia) {
+        var ancestral = null;
+        if (personagemSalvo.ancestral && window.DND &&
+            window.DND.RACAS.draconato.ancestrais[personagemSalvo.ancestral]) {
+          ancestral = window.DND.RACAS.draconato.ancestrais[personagemSalvo.ancestral].cor;
+        }
+        personagem.aplicarAparencia({
+          raca: personagemSalvo.raca,
+          subraca: personagemSalvo.subraca,
+          ancestral: personagemSalvo.ancestral,
+          classe: personagemSalvo.classe,
+          altura: personagemSalvo.altura,
+          peso: personagemSalvo.peso,
+          corPele: personagemSalvo.corPele,
+          corCabelo: personagemSalvo.corCabelo,
+          corEscama: ancestral
+        });
+        alturaOlho = 1.4 * limitar((personagemSalvo.altura || 1.7) / 1.7, 0.55, 1.3);
+      }
+      if (ficha) {
+        // a ficha manda no corpo: deslocamento vira velocidade, FOR vira pulo
+        var fator = (ficha.deslocamento || 9) / 9;
+        velAndar = 4.2 * fator;
+        velCorrer = 7.5 * fator;
+        var modFor = (ficha.mods && ficha.mods.FOR) || 0;
+        forcaPulo = 7.4 + limitar(modFor, -1, 4) * 0.35;
+      }
+      if (sala && sala.cenario && (!atual || atual.chave !== sala.cenario)) {
+        trocarCenario(sala.cenario);
+      }
+      if (window.CRIACAO && window.CRIACAO.mostrarHUD) {
+        window.CRIACAO.mostrarHUD(personagemSalvo, ficha, sala);
+      }
+      if (personagemSalvo && personagemSalvo.nome) {
+        mostrarAviso('⚔ Bem-vindo à mesa, ' + personagemSalvo.nome + '!' +
+          (sala && sala.codigo ? ' Sala ' + sala.codigo + ' — chama o grupo (multiplayer em breve).' : ''));
+      }
+    },
+    voltarAoMenu: function () {
+      estado = 'menu';
+      teclas = {};
+    }
+  };
 
   /* ---------------- loop principal ---------------- */
   var relogio = new THREE.Clock();
@@ -625,7 +674,12 @@
     var dt = Math.min(relogio.getDelta(), 0.05);
     tempo += dt;
 
-    var velocidade = atualizarJogador(dt);
+    var velocidade = 0;
+    if (estado === 'mundo') {
+      velocidade = atualizarJogador(dt);
+    } else {
+      cameraOrbita.yaw += dt * 0.07; // vitrine lenta atrás do menu
+    }
     personagem.animar(velocidade, tempo, jogador.noAr);
 
     if (atual && typeof atual.dados.atualizar === 'function') {

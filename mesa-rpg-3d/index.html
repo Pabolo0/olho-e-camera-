@@ -8,6 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/estilo.css">
+<link rel="stylesheet" href="css/menu.css">
 </head>
 <body>
 
@@ -64,38 +65,305 @@
 <!-- Fade de transição -->
 <div id="fade"></div>
 
-<!-- Tela inicial -->
-<section id="tela-inicial">
-  <div class="cartao-inicial">
+<!-- Painel do personagem (HUD, aparece ao entrar no mundo) -->
+<aside id="painel-personagem" class="painel escondido" aria-label="Seu personagem">
+  <div id="hud-personagem-nome">Aventureiro</div>
+  <div id="hud-personagem-detalhe">—</div>
+  <div id="hud-pv-linha">
+    <span id="hud-pv-rotulo">PV</span>
+    <div id="hud-pv-trilha"><div id="hud-pv-barra"></div></div>
+    <span id="hud-pv-texto">—</span>
+  </div>
+  <div id="hud-personagem-botoes">
+    <button type="button" id="botao-abrir-ficha" title="Ficha do personagem (tecla F)">📜 Ficha</button>
+    <button type="button" id="botao-abrir-dados" title="Rolador de dados">🎲 Dados</button>
+    <button type="button" id="botao-voltar-menu" title="Voltar ao menu inicial">☰ Menu</button>
+  </div>
+</aside>
+
+<!-- Painel de ficha (modal) -->
+<div id="painel-ficha" class="escondido" role="dialog" aria-modal="true" aria-label="Ficha do personagem">
+  <div id="ficha-cartao">
+    <button type="button" id="botao-fechar-ficha" aria-label="Fechar ficha">✕</button>
+    <div id="ficha-conteudo"></div>
+  </div>
+</div>
+
+<!-- Rolador de dados -->
+<aside id="rolador-dados" class="painel escondido" aria-label="Rolador de dados">
+  <div class="rolador-cabecalho">
+    <span class="rotulo">🎲 dados</span>
+    <button type="button" id="botao-fechar-dados" aria-label="Fechar dados">✕</button>
+  </div>
+  <div id="dados-botoes">
+    <button type="button" data-dado="4">d4</button>
+    <button type="button" data-dado="6">d6</button>
+    <button type="button" data-dado="8">d8</button>
+    <button type="button" data-dado="10">d10</button>
+    <button type="button" data-dado="12">d12</button>
+    <button type="button" data-dado="20" class="ativo">d20</button>
+    <button type="button" data-dado="100">d100</button>
+  </div>
+  <div id="dados-controles">
+    <label for="dados-modificador">Modificador</label>
+    <input id="dados-modificador" type="number" value="0" min="-20" max="20" step="1">
+    <button type="button" id="botao-rolar">Rolar</button>
+  </div>
+  <div id="dados-resultado" aria-live="polite">—</div>
+  <div id="dados-resultado-detalhe"></div>
+  <ul id="dados-historico"></ul>
+</aside>
+
+<!-- Menu inicial -->
+<section id="tela-menu" class="tela-overlay">
+  <div class="cartao-tela cartao-menu">
     <div class="rotulo centro">⚔ uma mesa, seis mundos ⚔</div>
-    <h2>Mesa de<br>RPG 3D</h2>
-    <p class="descricao">
-      Ande pelo cenário como numa mesa de RPG viva — e quando quiser mudar de cena,
-      é só <strong>escrever ou falar</strong> para onde o grupo vai:
-      <em>“vamos para a caverna escura”</em>, <em>“quero ir ao navio pirata”</em>…
+    <h2 class="titulo-jogo">Mesa de<br>RPG 3D</h2>
+    <p class="subtitulo-jogo">
+      Crie seu aventureiro de D&amp;D 5e, monte a mesa e ande pelo cenário
+      como numa mesa de RPG viva — é só escrever ou falar para onde o grupo vai.
     </p>
-    <div class="grade-controles">
-      <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>mover o personagem</span></div>
-      <div><kbd>Shift</kbd><span>correr</span></div>
-      <div><kbd>Espaço</kbd><span>pular</span></div>
-      <div><span class="mouse">🖱 arrastar</span><span>girar a câmera</span></div>
-      <div><span class="mouse">rodinha</span><span>aproximar / afastar</span></div>
-      <div><span class="mouse">🎤 microfone</span><span>falar o cenário</span></div>
+
+    <div id="menu-continuar" class="escondido">
+      <div class="rotulo">seu aventureiro</div>
+      <div id="menu-continuar-texto">Continuar como —</div>
+      <div class="linha-botoes">
+        <button type="button" id="botao-continuar" class="botao-principal">▶ Continuar</button>
+        <button type="button" id="botao-refazer" class="botao-fantasma">Refazer personagem</button>
+      </div>
     </div>
-    <button type="button" id="botao-entrar">Entrar na mesa</button>
+
+    <div class="menu-acoes">
+      <button type="button" id="botao-menu-criar" class="botao-grande">
+        <span class="botao-grande-icone">👑</span>
+        <span class="botao-grande-texto"><strong>Criar mesa</strong><small>Você é o mestre: escolha o sistema e o cenário</small></span>
+      </button>
+      <button type="button" id="botao-menu-entrar" class="botao-grande">
+        <span class="botao-grande-icone">🗝️</span>
+        <span class="botao-grande-texto"><strong>Entrar na mesa</strong><small>Tem um código de sala? Entre por aqui</small></span>
+      </button>
+    </div>
+
     <div class="cenarios-lista">🍺 Taberna &nbsp;·&nbsp; 🌲 Floresta &nbsp;·&nbsp; 🏝 Ilha &nbsp;·&nbsp; 🏴‍☠️ Navio Pirata &nbsp;·&nbsp; 🕳 Caverna &nbsp;·&nbsp; 🏰 Cidade</div>
+  </div>
+</section>
+
+<!-- Criar mesa -->
+<section id="tela-criar" class="tela-overlay escondido">
+  <div class="cartao-tela">
+    <button type="button" class="botao-voltar-tela" data-voltar-menu>← Voltar</button>
+    <div class="rotulo centro">👑 você é o mestre</div>
+    <h2 class="titulo-tela">Criar mesa</h2>
+
+    <label class="campo-rotulo" for="criar-nome-sala">Nome da sala <span class="opcional">(opcional)</span></label>
+    <input id="criar-nome-sala" class="campo-texto" type="text" maxlength="40"
+           placeholder="Ex.: A taverna do fim do mundo" autocomplete="off">
+
+    <div class="campo-rotulo">Sistema de RPG</div>
+    <div class="grade-sistemas">
+      <button type="button" class="card-sistema selecionado" data-sistema="dnd5e">
+        <span class="card-sistema-icone">🐉</span>
+        <strong>Dungeons &amp; Dragons 5e</strong>
+        <small>9 raças, 12 classes, ficha completa</small>
+      </button>
+      <button type="button" class="card-sistema desativado" disabled>
+        <span class="selo-em-breve">em breve</span>
+        <span class="card-sistema-icone">✒️</span>
+        <strong>Sistema Próprio</strong>
+        <small>As regras da sua mesa, do seu jeito</small>
+      </button>
+      <button type="button" class="card-sistema desativado" disabled>
+        <span class="selo-em-breve">em breve</span>
+        <span class="card-sistema-icone">⚔️</span>
+        <strong>Tormenta</strong>
+        <small>O mundo de Arton te espera</small>
+      </button>
+      <button type="button" class="card-sistema desativado" disabled>
+        <span class="selo-em-breve">em breve</span>
+        <span class="card-sistema-icone">🐙</span>
+        <strong>Call of Cthulhu</strong>
+        <small>Horror cósmico e sanidade em risco</small>
+      </button>
+    </div>
+
+    <div class="campo-rotulo">Cenário inicial</div>
+    <div id="criar-cenarios" class="linha-chips">
+      <button type="button" class="chip-cenario selecionado" data-cenario="taberna">🍺 Taberna</button>
+      <button type="button" class="chip-cenario" data-cenario="floresta">🌲 Floresta</button>
+      <button type="button" class="chip-cenario" data-cenario="ilha">🏝 Ilha</button>
+      <button type="button" class="chip-cenario" data-cenario="navio">🏴‍☠️ Navio Pirata</button>
+      <button type="button" class="chip-cenario" data-cenario="caverna">🕳 Caverna</button>
+      <button type="button" class="chip-cenario" data-cenario="cidade">🏰 Cidade</button>
+    </div>
+
+    <button type="button" id="botao-criar-sala" class="botao-principal botao-largo">Criar e montar meu personagem</button>
+
+    <div id="criar-codigo-painel" class="escondido">
+      <div class="rotulo centro">código da sua sala</div>
+      <div id="criar-codigo">——————</div>
+      <p class="texto-apoio">Guarda esse código: é com ele que o grupo entra na sua mesa.</p>
+      <div class="linha-botoes centro">
+        <button type="button" id="botao-copiar-codigo" class="botao-fantasma">📋 Copiar código</button>
+        <button type="button" id="botao-criar-seguir" class="botao-principal">Montar meu personagem →</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Entrar na mesa -->
+<section id="tela-entrar" class="tela-overlay escondido">
+  <div class="cartao-tela cartao-estreito">
+    <button type="button" class="botao-voltar-tela" data-voltar-menu>← Voltar</button>
+    <div class="rotulo centro">🗝️ entrar na mesa</div>
+    <h2 class="titulo-tela">Código da sala</h2>
+    <p class="texto-apoio centro">Digite o código de 6 caracteres que o mestre te passou.</p>
+
+    <input id="entrar-codigo" class="campo-texto campo-codigo" type="text" maxlength="6"
+           placeholder="ABC123" autocomplete="off" autocapitalize="characters" spellcheck="false">
+    <div id="entrar-aviso" class="aviso-inline escondido" role="alert"></div>
+
+    <button type="button" id="botao-entrar-sala" class="botao-principal botao-largo">Entrar na sala</button>
+
+    <div id="entrar-confirmacao" class="escondido">
+      <div class="aviso-honesto">🌐 Multiplayer em breve — por enquanto você entra sozinho nesta sala.</div>
+      <div class="linha-botoes centro" id="entrar-acoes"></div>
+    </div>
+  </div>
+</section>
+
+<!-- Criador de personagem -->
+<section id="tela-criacao" class="tela-overlay escondido">
+  <div id="criacao-cartao">
+    <header id="criacao-cabecalho">
+      <div>
+        <div class="rotulo">🐉 dungeons &amp; dragons 5e · nível 1</div>
+        <h2 class="titulo-tela esquerda">Monte seu aventureiro</h2>
+      </div>
+      <ol id="criacao-etapas">
+        <li data-etapa="1"><span class="etapa-numero">1</span><span class="etapa-nome">Nome e raça</span></li>
+        <li data-etapa="2"><span class="etapa-numero">2</span><span class="etapa-nome">Classe</span></li>
+        <li data-etapa="3"><span class="etapa-numero">3</span><span class="etapa-nome">Atributos</span></li>
+        <li data-etapa="4"><span class="etapa-numero">4</span><span class="etapa-nome">Antecedente</span></li>
+        <li data-etapa="5"><span class="etapa-numero">5</span><span class="etapa-nome">Resumo</span></li>
+      </ol>
+    </header>
+
+    <div id="criacao-corpo">
+      <div id="criacao-coluna-etapas">
+        <!-- Etapa 1: nome e raça -->
+        <div class="etapa-painel" data-painel-etapa="1">
+          <label class="campo-rotulo" for="criacao-nome">Nome do personagem</label>
+          <input id="criacao-nome" class="campo-texto" type="text" maxlength="32"
+                 placeholder="Ex.: Kael, o Errante" autocomplete="off">
+
+          <div class="campo-rotulo">Raça</div>
+          <div id="grade-racas" class="grade-cards"></div>
+          <p id="raca-descricao" class="texto-descricao"></p>
+
+          <div id="subraca-area" class="escondido">
+            <div class="campo-rotulo">Sub-raça</div>
+            <div id="subraca-chips" class="linha-chips"></div>
+          </div>
+
+          <div id="ancestral-area" class="escondido">
+            <div class="campo-rotulo">Ancestral dracônico</div>
+            <div id="ancestral-chips" class="linha-chips"></div>
+          </div>
+
+          <div class="grade-sliders">
+            <div>
+              <label class="campo-rotulo" for="slider-altura">Altura <span id="valor-altura" class="valor-slider"></span></label>
+              <input id="slider-altura" type="range" step="0.01">
+            </div>
+            <div>
+              <label class="campo-rotulo" for="slider-peso">Peso <span id="valor-peso" class="valor-slider"></span></label>
+              <input id="slider-peso" type="range" step="1">
+            </div>
+          </div>
+
+          <div class="grade-cores">
+            <div>
+              <div class="campo-rotulo">Cor da pele / escamas</div>
+              <div id="paleta-pele" class="paleta"></div>
+            </div>
+            <div>
+              <div class="campo-rotulo">Cor do cabelo</div>
+              <div id="paleta-cabelo" class="paleta"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Etapa 2: classe -->
+        <div class="etapa-painel escondido" data-painel-etapa="2">
+          <div class="campo-rotulo">Classe</div>
+          <div id="grade-classes" class="grade-cards"></div>
+          <p id="classe-descricao" class="texto-descricao"></p>
+          <div id="pericias-classe-area"></div>
+          <div id="pericias-extras-area"></div>
+        </div>
+
+        <!-- Etapa 3: atributos -->
+        <div class="etapa-painel escondido" data-painel-etapa="3">
+          <div class="campo-rotulo">Método de distribuição</div>
+          <div class="linha-chips" id="metodo-atributos">
+            <button type="button" class="chip-metodo selecionado" data-metodo="array">Array padrão</button>
+            <button type="button" class="chip-metodo" data-metodo="rolagem">Rolagem 4d6</button>
+            <button type="button" id="botao-rolar-atributos" class="botao-fantasma escondido">🎲 Rolar 4d6 (descarta o menor)</button>
+          </div>
+          <p class="texto-apoio">Clique num valor e depois no atributo que vai recebê-lo. Clicar num atributo já preenchido devolve o valor.</p>
+          <div id="pool-valores"></div>
+          <div id="bonus-escolha-area"></div>
+          <div id="grade-atributos"></div>
+        </div>
+
+        <!-- Etapa 4: antecedente e alinhamento -->
+        <div class="etapa-painel escondido" data-painel-etapa="4">
+          <div class="campo-rotulo">Antecedente</div>
+          <div id="grade-antecedentes" class="grade-cards"></div>
+          <div class="campo-rotulo">Alinhamento</div>
+          <div id="grade-alinhamento"></div>
+        </div>
+
+        <!-- Etapa 5: resumo -->
+        <div class="etapa-painel escondido" data-painel-etapa="5">
+          <div id="resumo-ficha"></div>
+          <button type="button" id="botao-entrar-mundo" class="botao-principal botao-largo botao-entrar-mundo">⚔ Entrar no mundo</button>
+        </div>
+
+        <div id="criacao-aviso" class="aviso-inline escondido" role="alert"></div>
+      </div>
+
+      <div id="criacao-coluna-previa">
+        <div id="previa-moldura">
+          <canvas id="previa-canvas"></canvas>
+          <div id="previa-legenda">
+            <div id="previa-nome">Aventureiro</div>
+            <div id="previa-detalhe">—</div>
+          </div>
+          <div id="previa-dica">arraste para girar</div>
+        </div>
+      </div>
+    </div>
+
+    <footer id="criacao-rodape">
+      <button type="button" id="botao-etapa-voltar" class="botao-fantasma">← Voltar</button>
+      <span id="criacao-progresso"></span>
+      <button type="button" id="botao-etapa-continuar" class="botao-principal">Continuar →</button>
+    </footer>
   </div>
 </section>
 
 <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
 <script src="js/util.js"></script>
 <script src="js/personagem.js"></script>
+<script src="js/dnd-dados.js"></script>
 <script src="js/cenarios/taberna.js"></script>
 <script src="js/cenarios/floresta.js"></script>
 <script src="js/cenarios/ilha.js"></script>
 <script src="js/cenarios/navio.js"></script>
 <script src="js/cenarios/caverna.js"></script>
 <script src="js/cenarios/cidade.js"></script>
+<script src="js/criacao.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>
