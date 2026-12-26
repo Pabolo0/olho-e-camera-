@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Câmera — rastreio de mão</title>
+<title>Câmera & Mão — estruturas</title>
 <link rel="stylesheet" href="css/estilo.css">
 </head>
 <body>
@@ -18,12 +18,10 @@
 <video id="video" autoplay playsinline muted></video>
 
 <div id="barra">
-  <button data-efeito="trilha" class="ativo">✨ Trilha</button>
-  <button data-efeito="esqueleto">🦴 Esqueleto</button>
-  <button data-efeito="ascii">ASCII</button>
-  <button data-efeito="matrix">Matrix</button>
-  <button data-efeito="glitch">Glitch</button>
-  <button data-efeito="normal">Normal</button>
+  <button data-modo="estruturas" class="ativo">🕸 Estruturas</button>
+  <button data-modo="desenho">✏️ Desenhar</button>
+  <button data-modo="medir">📏 Medir</button>
+  <button id="btnLimpar">🧹 Limpar</button>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
