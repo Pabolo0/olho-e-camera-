@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🪟 Janela pra outro lugar</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { height:100%; overflow:hidden; }
+  body{
+    font-family:"Segoe UI",system-ui,-apple-system,sans-serif;
+    color:#f5ecec;
+    /* parede do quarto: preto profundo com respiro vinho */
+    background:
+      radial-gradient(120% 90% at 50% 38%, #241016 0%, #120709 46%, #050203 100%);
+  }
+  /* textura sutil da parede */
+  body::before{
+    content:""; position:fixed; inset:0; pointer-events:none; opacity:.5;
+    background:repeating-linear-gradient(90deg, rgba(255,255,255,.012) 0 2px, transparent 2px 90px);
+  }
+  /* vinheta do quarto */
+  body::after{
+    content:""; position:fixed; inset:0; pointer-events:none; z-index:40;
+    background:radial-gradient(90% 80% at 50% 45%, transparent 55%, rgba(0,0,0,.55) 100%);
+  }
+
+  /* ---------- JANELA ---------- */
+  .janela{
+    position:fixed; left:16px; right:16px; top:14px; bottom:104px;
+    z-index:1;
+  }
+  /* luz que vaza da janela pra parede (cor muda com a hora, via JS) */
+  .janela::before{
+    content:""; position:absolute; inset:-46px; z-index:-1; pointer-events:none;
+    background:radial-gradient(60% 60% at 50% 45%, var(--vazamento, rgba(255,170,90,.20)), transparent 70%);
+    transition:background 1.2s ease;
+  }
+  .moldura{
+    position:absolute; inset:0; padding:24px;
+    border-radius:10px;
+    background:
+      linear-gradient(135deg,#4a2c1c 0%,#2e1a10 30%,#3d2416 55%,#1d0f08 100%);
+    box-shadow:
+      inset 0 2px 3px rgba(255,210,160,.28),
+      inset 0 -4px 8px rgba(0,0,0,.7),
+      inset 3px 0 6px rgba(255,200,150,.10),
+      inset -3px 0 6px rgba(0,0,0,.55),
+      0 30px 70px rgba(0,0,0,.75),
+      0 6px 22px rgba(0,0,0,.6);
+  }
+  /* veios da madeira */
+  .moldura::before{
+    content:""; position:absolute; inset:0; border-radius:10px; pointer-events:none; opacity:.35;
+    background:repeating-linear-gradient(93deg, rgba(0,0,0,.22) 0 1px, transparent 1px 7px, rgba(255,190,130,.05) 7px 8px, transparent 8px 15px);
+  }
+  .vidro{
+    position:relative; width:100%; height:100%; overflow:hidden; border-radius:3px;
+    background:#0b1220;
+    box-shadow:
+      inset 0 0 0 2px rgba(0,0,0,.65),
+      inset 0 0 60px rgba(0,0,0,.35);
+    transition:opacity .28s ease;
+  }
+  .vidro.trocando{ opacity:.15; }
+  canvas.cena, canvas.gotas{ position:absolute; inset:0; width:100%; height:100%; display:block; }
+  canvas.gotas{ pointer-events:none; }
+
+  /* divisórias em cruz */
+  .divisoria-v,.divisoria-h{
+    position:absolute; z-index:5; pointer-events:none;
+    background:linear-gradient(90deg,#1d0f08,#3d2416 30%,#54331e 50%,#2e1a10 75%,#150a05);
+    box-shadow:0 0 18px rgba(0,0,0,.55), inset 0 1px 1px rgba(255,210,160,.25);
+  }
+  .divisoria-v{ top:0; bottom:0; left:50%; width:20px; transform:translateX(-50%); }
+  .divisoria-h{
+    left:0; right:0; top:42%; height:20px; transform:translateY(-50%);
+    background:linear-gradient(180deg,#1d0f08,#3d2416 30%,#54331e 50%,#2e1a10 75%,#150a05);
+  }
+  /* reflexo diagonal do vidro */
+  .reflexo{
+    position:absolute; inset:-20%; z-index:6; pointer-events:none; mix-blend-mode:screen;
+    background:linear-gradient(115deg,
+      transparent 38%,
+      rgba(255,255,255,.055) 46%,
+      rgba(255,255,255,.11) 50%,
+      rgba(255,255,255,.04) 54%,
+      transparent 62%,
+      rgba(255,255,255,.05) 74%,
+      transparent 80%);
+  }
+  /* peitoril */
+  .peitoril{
+    position:absolute; left:-14px; right:-14px; bottom:-26px; height:30px; z-index:7;
+    border-radius:6px 6px 10px 10px;
+    background:linear-gradient(180deg,#5a3822 0%,#3d2416 35%,#241309 100%);
+    box-shadow:
+      inset 0 2px 2px rgba(255,215,170,.35),
+      0 18px 34px rgba(0,0,0,.7);
+  }
+  .peitoril::before{
+    content:""; position:absolute; inset:0; border-radius:inherit; opacity:.3;
+    background:repeating-linear-gradient(91deg, rgba(0,0,0,.25) 0 1px, transparent 1px 9px);
+  }
+  /* plantinha no peitoril */
+  .planta{ position:absolute; right:44px; bottom:24px; z-index:8; filter:drop-shadow(0 6px 8px rgba(0,0,0,.6)); }
+  .livros{ position:absolute; left:40px; bottom:26px; z-index:8; filter:drop-shadow(0 6px 8px rgba(0,0,0,.6)); }
+
+  /* ---------- HUD ---------- */
+  .hud{ position:fixed; z-index:20; }
+  .hud-titulo{
+    top:26px; left:30px; padding:12px 18px 11px; border-radius:16px;
+    background:rgba(10,4,6,.42); backdrop-filter:blur(14px) saturate(1.2);
+    -webkit-backdrop-filter:blur(14px) saturate(1.2);
+    border:1px solid rgba(255,190,180,.16);
+    box-shadow:0 10px 30px rgba(0,0,0,.45);
+  }
+  .hud-titulo h1{
+    font-family:Georgia,"Times New Roman",serif; font-style:italic; font-weight:600;
+    font-size:clamp(19px,2.6vw,27px); letter-spacing:.4px; line-height:1.1;
+    text-shadow:0 2px 14px rgba(0,0,0,.6);
+  }
+  .hud-titulo p{ margin-top:4px; font-size:12.5px; color:rgba(245,236,236,.78); }
+  .hud-titulo p b{ color:#ffb3ab; font-weight:600; }
+
+  .hud-direita{ top:26px; right:30px; display:flex; flex-direction:column; align-items:flex-end; gap:9px; }
+  .btn-menu{
+    display:inline-block; text-decoration:none; color:#f5ecec;
+    padding:9px 16px; border-radius:999px; font-size:13.5px; font-weight:600;
+    background:rgba(10,4,6,.42); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px);
+    border:1px solid rgba(255,190,180,.18);
+    transition:background .2s, transform .2s;
+  }
+  .btn-menu:hover{ background:rgba(152,20,21,.55); transform:translateY(-1px); }
+  .chip-olho{
+    padding:7px 14px; border-radius:999px; font-size:12.5px; font-weight:600;
+    background:rgba(10,4,6,.45); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px);
+    border:1px solid rgba(255,190,180,.16); color:rgba(245,236,236,.9);
+    display:flex; align-items:center; gap:8px;
+  }
+  .chip-olho .ponto{ width:8px; height:8px; border-radius:50%; background:#8a8a8a; flex:none; }
+  .chip-olho.vendo .ponto{ background:#e0342f; box-shadow:0 0 10px #e0342f; animation:pulsa 1.6s ease-in-out infinite; }
+  .chip-olho.mouse .ponto{ background:#ffb35c; box-shadow:0 0 8px rgba(255,179,92,.8); }
+  @keyframes pulsa{ 0%,100%{opacity:1} 50%{opacity:.35} }
+  .btn-centro{
+    cursor:pointer; font:inherit; color:rgba(245,236,236,.85);
+    padding:6px 13px; border-radius:999px; font-size:12px;
+    background:rgba(10,4,6,.35); backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px);
+    border:1px solid rgba(255,190,180,.14); transition:background .2s;
+  }
+  .btn-centro:hover{ background:rgba(152,20,21,.5); }
+
+  /* mini prévia da webcam (prova do rastreio) */
+  .previa{
+    position:fixed; right:30px; bottom:118px; z-index:20;
+    width:118px; height:88px; border-radius:14px; overflow:hidden;
+    border:1px solid rgba(255,190,180,.25);
+    box-shadow:0 12px 30px rgba(0,0,0,.55);
+    opacity:0; transform:translateY(8px); transition:opacity .5s, transform .5s;
+    pointer-events:none; background:#000;
+  }
+  .previa.ativa{ opacity:.92; transform:none; }
+  .previa video{ width:100%; height:100%; object-fit:cover; transform:scaleX(-1); }
+  .previa .nariz{
+    position:absolute; width:9px; height:9px; border-radius:50%;
+    background:#e0342f; box-shadow:0 0 9px #e0342f, 0 0 0 2px rgba(255,255,255,.75);
+    transform:translate(-50%,-50%);
+  }
+  .previa .rotulo{
+    position:absolute; left:0; right:0; bottom:0; padding:3px 0 4px; text-align:center;
+    font-size:9.5px; letter-spacing:.14em; text-transform:uppercase;
+    background:linear-gradient(transparent, rgba(0,0,0,.75)); color:rgba(255,255,255,.85);
+  }
+
+  /* ---------- BARRA DE CONTROLES ---------- */
+  .controles{
+    position:fixed; left:50%; bottom:20px; transform:translateX(-50%); z-index:20;
+    display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:8px 20px;
+    max-width:min(96vw, 1060px); padding:12px 20px; border-radius:20px;
+    background:rgba(12,5,7,.5); backdrop-filter:blur(18px) saturate(1.25);
+    -webkit-backdrop-filter:blur(18px) saturate(1.25);
+    border:1px solid rgba(255,190,180,.16);
+    box-shadow:0 18px 44px rgba(0,0,0,.55);
+  }
+  .grupo{ display:flex; align-items:center; gap:6px; }
+  .grupo .nome{
+    font-size:10.5px; letter-spacing:.16em; text-transform:uppercase;
+    color:rgba(245,236,236,.55); margin-right:2px; font-weight:700;
+  }
+  .grupo button{
+    cursor:pointer; font:inherit; font-size:13px; font-weight:600; color:rgba(245,236,236,.88);
+    padding:7px 13px; border-radius:999px;
+    background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.10);
+    transition:background .18s, color .18s, transform .18s, box-shadow .18s;
+    white-space:nowrap;
+  }
+  .grupo button:hover{ background:rgba(255,255,255,.14); transform:translateY(-1px); }
+  .grupo button.ativo{
+    background:linear-gradient(180deg,#c02724,#981415); color:#fff;
+    border-color:rgba(255,170,160,.45);
+    box-shadow:0 4px 16px rgba(224,52,47,.4), inset 0 1px 0 rgba(255,255,255,.25);
+  }
+  .relogio{ font-size:12px; color:rgba(245,236,236,.6); font-variant-numeric:tabular-nums; }
+
+  @media (max-width:760px){
+    .janela{ left:8px; right:8px; top:8px; bottom:150px; }
+    .moldura{ padding:14px; }
+    .hud-titulo{ top:16px; left:16px; padding:9px 13px; }
+    .hud-titulo p{ display:none; }
+    .hud-direita{ top:16px; right:16px; }
+    .previa{ display:none; }
+    .planta,.livros{ display:none; }
+    .controles{ bottom:12px; padding:10px 12px; gap:7px 12px; }
+    .grupo .nome{ display:none; }
+  }
+</style>
+</head>
+<body>
+
+  <div class="janela" id="janela">
+    <div class="moldura">
+      <div class="vidro" id="vidro">
+        <canvas class="cena" id="cena"></canvas>
+        <canvas class="gotas" id="gotas"></canvas>
+        <div class="divisoria-v"></div>
+        <div class="divisoria-h"></div>
+        <div class="reflexo"></div>
+      </div>
+    </div>
+    <div class="peitoril"></div>
+    <!-- plantinha no peitoril -->
+    <svg class="planta" width="74" height="96" viewBox="0 0 74 96" aria-hidden="true">
+      <g fill="none" stroke="#2e5d3a" stroke-width="4" stroke-linecap="round">
+        <path d="M37 62 C30 44 18 38 8 40"/><path d="M37 62 C36 42 30 28 20 20"/>
+        <path d="M37 62 C40 40 48 26 58 18"/><path d="M37 62 C44 46 56 40 66 42"/>
+        <path d="M37 62 C37 44 37 30 37 14"/>
+      </g>
+      <g fill="#3d7a4c">
+        <ellipse cx="8" cy="38" rx="9" ry="5" transform="rotate(-24 8 38)"/>
+        <ellipse cx="19" cy="18" rx="9" ry="5" transform="rotate(-48 19 18)"/>
+        <ellipse cx="59" cy="16" rx="9" ry="5" transform="rotate(42 59 16)"/>
+        <ellipse cx="67" cy="40" rx="9" ry="5" transform="rotate(20 67 40)"/>
+        <ellipse cx="37" cy="11" rx="6" ry="10"/>
+      </g>
+      <path d="M22 62 h30 l-4 30 a4 4 0 0 1 -4 4 h-14 a4 4 0 0 1 -4 -4 z" fill="#981415"/>
+      <rect x="19" y="56" width="36" height="9" rx="3" fill="#b02320"/>
+    </svg>
+    <!-- livrinhos no peitoril -->
+    <svg class="livros" width="86" height="44" viewBox="0 0 86 44" aria-hidden="true">
+      <rect x="4" y="30" width="72" height="11" rx="2" fill="#5b2333"/>
+      <rect x="4" y="30" width="10" height="11" fill="#3d1622"/>
+      <rect x="12" y="19" width="60" height="11" rx="2" fill="#274156"/>
+      <rect x="12" y="19" width="9" height="11" fill="#182a38"/>
+      <rect x="20" y="8" width="48" height="11" rx="2" fill="#981415"/>
+      <rect x="20" y="8" width="8" height="11" fill="#6d0e0f"/>
+    </svg>
+  </div>
+
+  <header class="hud hud-titulo">
+    <h1>🪟 Janela pra outro lugar</h1>
+    <p>Mexe a <b>cabeça pros lados</b> (ou pra cima/baixo) e olha a profundidade.<br>Sem câmera, o mouse assume.</p>
+  </header>
+
+  <div class="hud hud-direita">
+    <a class="btn-menu" href="../index.html">← menu</a>
+    <div class="chip-olho" id="chip"><span class="ponto"></span><span id="chipTexto">ligando a câmera…</span></div>
+    <button class="btn-centro" id="btnCentro" title="Usa a posição atual da cabeça como centro">◎ centralizar cabeça</button>
+  </div>
+
+  <div class="previa" id="previa">
+    <video id="video" playsinline muted></video>
+    <div class="nariz" id="nariz"></div>
+    <div class="rotulo">você</div>
+  </div>
+
+  <nav class="controles" aria-label="Controles da janela">
+    <div class="grupo" data-grupo="hora">
+      <span class="nome">Hora</span>
+      <button data-valor="auto" class="ativo">🕐 Auto</button>
+      <button data-valor="manha">🌅 Manhã</button>
+      <button data-valor="tarde">☀️ Tarde</button>
+      <button data-valor="pordosol">🌇 Pôr do sol</button>
+      <button data-valor="noite">🌙 Noite</button>
+    </div>
+    <div class="grupo" data-grupo="clima">
+      <span class="nome">Clima</span>
+      <button data-valor="limpo" class="ativo">✨ Limpo</button>
+      <button data-valor="chuva">🌧️ Chuva</button>
+      <button data-valor="neve">❄️ Neve</button>
+    </div>
+    <div class="grupo" data-grupo="lugar">
+      <span class="nome">Lugar</span>
+      <button data-valor="montanha" class="ativo">🏔️ Montanha</button>
+      <button data-valor="praia">🏖️ Praia</button>
+      <button data-valor="floresta">🌲 Floresta</button>
+    </div>
+    <span class="relogio" id="relogio"></span>
+  </nav>
+
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+  <script src="app.js"></script>
+</body>
+</html>

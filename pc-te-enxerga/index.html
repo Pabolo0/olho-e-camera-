@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>👁 O PC te enxerga</title>
+<style>
+  :root{
+    --wine:#981415;
+    --red:#e0342f;
+    --ink:#f5e9e4;
+    --muted:rgba(245,233,228,.62);
+    --glass:rgba(16,6,8,.55);
+    --border:rgba(224,52,47,.28);
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%;overflow:hidden;background:#070304}
+  body{
+    font-family:"Segoe UI",system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif;
+    color:var(--ink);
+    -webkit-user-select:none;user-select:none;
+  }
+  #scene{position:fixed;inset:0;width:100%;height:100%;display:block}
+  .vignette{
+    position:fixed;inset:0;pointer-events:none;
+    background:radial-gradient(ellipse at center,transparent 52%,rgba(0,0,0,.55) 100%);
+  }
+
+  /* ---------- HUD topo ---------- */
+  .hud-top{
+    position:fixed;top:0;left:0;right:0;z-index:10;
+    display:flex;align-items:flex-start;justify-content:space-between;
+    padding:20px 24px;pointer-events:none;
+  }
+  .title h1{
+    font-size:clamp(22px,3.4vw,36px);font-weight:800;letter-spacing:.5px;
+    text-shadow:0 2px 24px rgba(224,52,47,.45);
+  }
+  .title h1 .accent{color:var(--red)}
+  .status{
+    margin-top:6px;display:inline-flex;align-items:center;gap:8px;
+    font-size:13px;color:var(--muted);
+    background:var(--glass);border:1px solid var(--border);
+    padding:5px 12px;border-radius:999px;backdrop-filter:blur(8px);
+  }
+  .status .dot{width:9px;height:9px;border-radius:50%;background:#e8a33d;box-shadow:0 0 10px #e8a33d;transition:background .3s,box-shadow .3s}
+  .status.seeing .dot{background:#4ade80;box-shadow:0 0 10px #4ade80}
+  .status.mouse .dot{background:var(--red);box-shadow:0 0 10px var(--red)}
+  .btn{
+    pointer-events:auto;cursor:pointer;
+    font:inherit;font-size:14px;font-weight:600;color:var(--ink);
+    background:var(--glass);border:1px solid var(--border);
+    padding:9px 16px;border-radius:999px;backdrop-filter:blur(8px);
+    text-decoration:none;transition:border-color .2s,background .2s,transform .15s;
+  }
+  .btn:hover{border-color:var(--red);background:rgba(152,20,21,.35)}
+  .btn:active{transform:scale(.96)}
+
+  /* ---------- dica ---------- */
+  .hint{
+    position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:10;
+    font-size:clamp(12px,1.6vw,15px);color:var(--muted);white-space:nowrap;
+    background:var(--glass);border:1px solid rgba(245,233,228,.12);
+    padding:8px 18px;border-radius:999px;backdrop-filter:blur(8px);pointer-events:none;
+  }
+  .hint b{color:var(--ink);font-weight:600}
+
+  /* ---------- painel "o que ele percebe" ---------- */
+  .panel{
+    position:fixed;left:24px;bottom:24px;z-index:10;
+    background:var(--glass);border:1px solid var(--border);border-radius:16px;
+    padding:14px 18px;backdrop-filter:blur(10px);min-width:230px;
+    box-shadow:0 12px 40px rgba(0,0,0,.5);
+  }
+  .panel h2{
+    font-size:11px;letter-spacing:2.5px;text-transform:uppercase;
+    color:var(--red);margin-bottom:10px;font-weight:700;
+  }
+  .panel .row{
+    display:flex;justify-content:space-between;gap:24px;
+    font-size:14px;padding:3px 0;color:var(--muted);
+  }
+  .panel .row span:last-child{color:var(--ink);font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
+
+  /* ---------- miniatura da webcam ---------- */
+  .cam-card{
+    position:fixed;right:24px;bottom:24px;z-index:10;width:190px;
+    border-radius:16px;overflow:hidden;border:1px solid var(--border);
+    background:#000;box-shadow:0 12px 40px rgba(0,0,0,.55);
+    transition:opacity .35s,transform .35s;
+  }
+  .cam-card.hidden{opacity:0;transform:translateY(14px) scale(.96);pointer-events:none}
+  .cam-card video{width:100%;aspect-ratio:4/3;object-fit:cover;display:block;transform:scaleX(-1)}
+  .cam-bar{
+    display:flex;align-items:center;justify-content:space-between;
+    padding:6px 10px;background:rgba(10,4,6,.85);font-size:12px;color:var(--muted);
+  }
+  .cam-bar button{
+    font:inherit;font-size:12px;font-weight:600;color:var(--ink);cursor:pointer;
+    background:rgba(152,20,21,.4);border:1px solid var(--border);
+    padding:3px 10px;border-radius:999px;transition:background .2s;
+  }
+  .cam-bar button:hover{background:rgba(224,52,47,.5)}
+  #showCam{
+    position:fixed;right:24px;bottom:24px;z-index:10;
+    opacity:0;pointer-events:none;transition:opacity .3s;
+  }
+  #showCam.visible{opacity:1;pointer-events:auto}
+
+  @media (max-width:640px){
+    .panel{left:12px;bottom:70px;min-width:190px;padding:10px 14px}
+    .cam-card{right:12px;bottom:70px;width:120px}
+    #showCam{right:12px;bottom:70px}
+    .hint{bottom:14px;max-width:94vw;overflow:hidden;text-overflow:ellipsis}
+    .hud-top{padding:14px 16px}
+  }
+</style>
+</head>
+<body>
+
+<canvas id="scene"></canvas>
+<div class="vignette"></div>
+
+<header class="hud-top">
+  <div class="title">
+    <h1>👁 O PC <span class="accent">te enxerga</span></h1>
+    <div class="status" id="status"><span class="dot"></span><span id="statusText">pedindo acesso à câmera…</span></div>
+  </div>
+  <a class="btn" href="../index.html">← menu</a>
+</header>
+
+<aside class="panel" aria-label="O que ele percebe">
+  <h2>o que ele percebe</h2>
+  <div class="row"><span>distância</span><span id="pDist">—</span></div>
+  <div class="row"><span>direção</span><span id="pDir">—</span></div>
+  <div class="row"><span>boca</span><span id="pMouth">—</span></div>
+  <div class="row"><span>olhos</span><span id="pEyes">—</span></div>
+  <div class="row"><span>inclinação</span><span id="pTilt">—</span></div>
+</aside>
+
+<div class="cam-card" id="camCard">
+  <video id="cam" autoplay muted playsinline></video>
+  <div class="cam-bar"><span>o que a câmera vê</span><button id="hideCam" type="button">esconder</button></div>
+</div>
+<button class="btn" id="showCam" type="button">mostrar câmera</button>
+
+<p class="hint" id="hint"><b>chega perto</b> · <b>abre a boca</b> · <b>inclina a cabeça</b> · <b>sorri</b> · pisca pra ele piscar junto</p>
+
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
