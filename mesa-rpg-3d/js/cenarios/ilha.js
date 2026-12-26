@@ -1,7 +1,10 @@
 /* ilha.js — Ilha tropical ensolarada para a mesa de RPG 3D.
-   Areia com textura, mar ondulante com espuma, palmeiras inclinadas,
-   baú do tesouro brilhando, barco encalhado, gaivotas, nuvens e um
-   caranguejo apressado. Sem assets externos: tudo procedural. */
+   Ilha grande (raio andável ~29,3m): núcleo original com baú, barco,
+   fogueira e caranguejo; morro com mirante e caverna na encosta,
+   lagoa interna, palmeiral denso, destroços de navio, clareira de
+   pedras e mar raso andável até onde a água aprofunda (anel escuro
+   com espuma). O terreno visual é um heightfield gerado da MESMA
+   função alturaEm que o núcleo usa para pisar. Sem assets externos. */
 window.CENARIOS = window.CENARIOS || {};
 
 window.CENARIOS['ilha'] = {
@@ -21,6 +24,86 @@ window.CENARIOS['ilha'] = {
     }
     function entre(a, b) { return a + rnd() * (b - a); }
     function pegar(lista) { return lista[Math.floor(rnd() * lista.length)]; }
+
+    /* ---------- relevo: UMA função manda no visual e no passo ----------
+       alturaEm(x,z): praia irregular (raio varia com o ângulo), mar raso
+       descendo até ~-0,95m, morro NW de 4,2m com platô de mirante,
+       lagoa NE escavada e o núcleo original achatado em ~0 (máscara
+       elíptica) para nenhum prop antigo flutuar ou afundar.
+       contem: disco de raio 29,3 — a borda visível (anel de água funda
+       + espuma) fica em 29,65, recuada ~0,35m do limite andável. */
+    var RAIO_ANDAR = 29.3;
+    var RAIO_LIMITE_VISUAL = 29.65;
+    var NIVEL_MAR = -0.12;
+    var MORRO = { x: -14.5, z: -12, rx: 12, rz: 10.5, altura: 4.2 };
+    var LAGOA = { x: 15.5, z: -9.5, raio: 4.2, profundidade: 0.85, nivelAgua: -0.3 };
+    var CAVERNA = { x: -10.8, z: -8.5 }; // centro da alcova (piso ~0)
+    var TRILHA_MIRANTE = [
+      [-2, -11.5], [-5, -14.5], [-8.5, -16.8], [-11, -16.2],
+      [-12.9, -14.7], [-13.15, -14.05]
+    ];
+
+    function suave(a, b, x) {
+      var t = (x - a) / (b - a);
+      t = t < 0 ? 0 : (t > 1 ? 1 : t);
+      return t * t * (3 - 2 * t);
+    }
+    /* linha d'água irregular: praia entre ~20,8m e ~26,2m do centro */
+    function raioPraia(angulo) {
+      return 23.5 + 1.6 * Math.sin(angulo * 3 + 1.3) + 1.1 * Math.sin(angulo * 5 - 0.7);
+    }
+    /* 0 dentro do núcleo original, 1 fora dele (transição ~3,5m) */
+    function mascaraNucleo(x, z) {
+      var q = Math.sqrt(Math.pow(x / 13.5, 2) + Math.pow((z + 1) / 12.5, 2));
+      return suave(1.02, 1.32, q);
+    }
+    function alturaEm(x, z) {
+      var r = Math.sqrt(x * x + z * z);
+      var s = r - raioPraia(Math.atan2(z, x)); // <0 terra, >0 mar
+      var h;
+      if (s <= -2) h = 0;
+      else if (s <= 7) h = -0.9 * suave(-2, 7, s);           // mar raso andável
+      else h = -0.9 - 1.4 * suave(7, 16, s);                 // aprofunda lá fora
+
+      // ondulação suave das dunas de trás da praia (longe do núcleo)
+      if (s < -2.5 && s > -8 && r > 16) {
+        var banda = suave(-8, -6, s) * (1 - suave(-4, -2.5, s));
+        h += 0.12 * banda * suave(16, 19, r) *
+          Math.sin(Math.atan2(z, x) * 7 + 2.1);
+      }
+
+      // morro: platô no topo, encosta SE íngreme (máscara do núcleo),
+      // encosta NW descendo até virar promontório no mar
+      var u = Math.sqrt(Math.pow((x - MORRO.x) / MORRO.rx, 2) +
+                        Math.pow((z - MORRO.z) / MORRO.rz, 2));
+      if (u < 1) {
+        var p = u < 0.2 ? 1 :
+          Math.pow((Math.cos(Math.PI * (u - 0.2) / 0.8) + 1) / 2, 1.15);
+        var hMorro = MORRO.altura * p * mascaraNucleo(x, z) +
+          (s > 0 && h < 0 ? h * 0.55 : 0);
+        if (hMorro > h) h = hMorro;
+      }
+
+      // piso plano da caverna escavado na encosta
+      var dCav = Math.sqrt(Math.pow(x - CAVERNA.x, 2) + Math.pow(z - CAVERNA.z, 2));
+      if (dCav < 2.9) h *= suave(1.6, 2.9, dCav);
+
+      // lagoa interna: tigela suave até -0,85m
+      var dLag = Math.sqrt(Math.pow(x - LAGOA.x, 2) + Math.pow(z - LAGOA.z, 2));
+      if (dLag < LAGOA.raio * 1.15) {
+        // margem oeste rasinha (praia da lagoa) protege os props do núcleo
+        var tigela = -LAGOA.profundidade *
+          (Math.cos(Math.PI * dLag / (LAGOA.raio * 1.15)) + 1) / 2 *
+          Math.pow(mascaraNucleo(x, z), 1.5);
+        if (tigela < h) h = tigela;
+      }
+      return h;
+    }
+    function contem(x, z) {
+      return x * x + z * z <= RAIO_ANDAR * RAIO_ANDAR;
+    }
+    /* compat: props antigos e novos pousam na altura do relevo */
+    function soloY(x, z) { return alturaEm(x, z); }
 
     /* ---------- texturas procedurais ---------- */
     function repetir(tex, x, y) {
@@ -166,6 +249,20 @@ window.CENARIOS['ilha'] = {
       ctx.fillRect(0, 0, w, h);
     });
 
+    /* grão neutro do terreno: a cor vem dos vértices (areia/grama/
+       rocha/fundo do mar), a textura só dá o granulado */
+    var texTerreno = repetir(util.texturaCanvas(256, 256, function (ctx, w, h) {
+      ctx.fillStyle = '#f4f4f4';
+      ctx.fillRect(0, 0, w, h);
+      for (var i = 0; i < 4200; i++) {
+        var tom = 205 + Math.floor(rnd() * 50);
+        ctx.fillStyle = 'rgb(' + tom + ',' + tom + ',' + tom + ')';
+        ctx.globalAlpha = 0.5;
+        ctx.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 2.2, 1 + rnd() * 2.2);
+      }
+      ctx.globalAlpha = 1;
+    }), 20, 20);
+
     /* ---------- materiais ---------- */
     var M = {
       areia: util.mat(0xffffff, { map: texAreia, roughness: 1 }),
@@ -198,7 +295,15 @@ window.CENARIOS['ilha'] = {
       cinza: util.mat(0x9aa0a6, { roughness: 1 }),
       cinzaClaro: util.mat(0xc9cdd1, { roughness: 1 }),
       carvao: util.mat(0x2b2622, { roughness: 1 }),
-      corda: util.mat(0xc9a86a, { roughness: 1 })
+      corda: util.mat(0xc9a86a, { roughness: 1 }),
+      latao: util.mat(0xc9a227, { metalness: 0.8, roughness: 0.35 }),
+      cristalTeal: util.mat(0x2ee6c8, { roughness: 0.2, emissive: 0x0e8f78, emissiveIntensity: 0.85 }),
+      cristalRoxo: util.mat(0x9d6bff, { roughness: 0.2, emissive: 0x5a2ea6, emissiveIntensity: 0.85 }),
+      escuroCaverna: util.mat(0x14161c, { roughness: 1, side: THREE.BackSide }),
+      pisoCaverna: util.mat(0x3a3f47, { roughness: 1 }),
+      nenufar: util.mat(0x2f9e5f, { roughness: 0.8 }),
+      junco: util.mat(0x3f9e4d, { roughness: 1 }),
+      velaRasgada: util.mat(0xe8dcc0, { roughness: 1, side: THREE.DoubleSide })
     };
 
     /* ---------- geometrias reutilizadas ---------- */
@@ -240,36 +345,31 @@ window.CENARIOS['ilha'] = {
       return m;
     }
 
-    /* altura do morro de grama (centro levemente elevado) */
-    function soloY(x, z) {
-      var dx = (x + 0.5) / 10;
-      var dz = (z + 3) / 8.5;
-      var q = 1 - dx * dx - dz * dz;
-      return q > 0 ? Math.max(0, -0.48 + 0.95 * Math.sqrt(q)) : 0;
-    }
+    /* soloY = alturaEm, definido no topo junto do relevo */
 
     /* ---------- luz de meio-dia ---------- */
     var sol = new THREE.DirectionalLight(0xfff1d6, 3.1);
-    sol.position.set(20, 30, 12);
+    sol.position.set(26, 38, 16);
     sol.castShadow = true;
     sol.shadow.mapSize.set(2048, 2048);
-    sol.shadow.camera.left = -24;
-    sol.shadow.camera.right = 24;
-    sol.shadow.camera.top = 24;
-    sol.shadow.camera.bottom = -24;
+    sol.shadow.camera.left = -35;
+    sol.shadow.camera.right = 35;
+    sol.shadow.camera.top = 35;
+    sol.shadow.camera.bottom = -35;
     sol.shadow.camera.near = 5;
-    sol.shadow.camera.far = 80;
+    sol.shadow.camera.far = 110;
     sol.shadow.bias = -0.0004;
     sol.shadow.normalBias = 0.03;
     grupo.add(sol);
     grupo.add(new THREE.HemisphereLight(0xbfe6ff, 0xf2d492, 0.95));
 
     /* ---------- mar ---------- */
-    // plataforma rasa turquesa sob a água, para a beira ficar clarinha
-    var raso = por(geoCirculo, util.mat(0x7fd8cf, { roughness: 0.9 }), grupo, 0, -0.55, 0, 36, 1, 36);
-    raso.castShadow = false;
+    // fundo profundo bem abaixo: dá corpo à água transparente ao longe
+    var fundoMar = por(geoCirculo, util.mat(0x0d4d7a, { roughness: 1 }), grupo, 0, -2.9, 0, 140, 1, 140);
+    fundoMar.castShadow = false;
+    fundoMar.receiveShadow = false;
 
-    var geoMar = new THREE.PlaneGeometry(240, 240, 70, 70);
+    var geoMar = new THREE.PlaneGeometry(240, 240, 56, 56);
     geoMar.rotateX(-Math.PI / 2);
     var posMar = geoMar.attributes.position;
     var baseMarX = new Float32Array(posMar.count);
@@ -286,11 +386,12 @@ window.CENARIOS['ilha'] = {
       baseMarX[i] = vx;
       baseMarZ[i] = vz;
       var dist = Math.sqrt(vx * vx + vz * vz);
-      // perto da ilha a onda quase some, para não atravessar a areia
-      var f = Math.min(1, Math.max(0, (dist - 18.5) / 9));
-      forcaMar[i] = 0.12 + 0.88 * f * f;
-      if (dist < 34) corTmp.copy(corRasa).lerp(corMedia, Math.max(0, (dist - 18) / 16));
-      else corTmp.copy(corMedia).lerp(corFunda, Math.min(1, (dist - 34) / 55));
+      // no raso andável a onda é mínima (não atravessa a areia nem o
+      // anel do limite); cresce só na água funda
+      var f = Math.min(1, Math.max(0, (dist - 30.5) / 10));
+      forcaMar[i] = 0.1 + 0.9 * f * f;
+      if (dist < 31) corTmp.copy(corRasa).lerp(corMedia, Math.max(0, (dist - 21) / 10));
+      else corTmp.copy(corMedia).lerp(corFunda, Math.min(1, (dist - 31) / 45));
       coresMar[i * 3] = corTmp.r;
       coresMar[i * 3 + 1] = corTmp.g;
       coresMar[i * 3 + 2] = corTmp.b;
@@ -299,37 +400,73 @@ window.CENARIOS['ilha'] = {
     var mar = new THREE.Mesh(geoMar, new THREE.MeshStandardMaterial({
       vertexColors: true,
       transparent: true,
-      opacity: 0.9,
-      roughness: 0.32,
+      opacity: 0.6,
+      roughness: 0.3,
       metalness: 0.05,
-      flatShading: true
+      flatShading: true,
+      depthWrite: false
     }));
-    mar.position.y = -0.3;
+    mar.position.y = NIVEL_MAR;
+    mar.renderOrder = 2;
     mar.receiveShadow = true;
     grupo.add(mar);
 
-    /* espuma da beira: anéis pulsando + arcos girando devagar */
-    function anelEspuma(interno, externo, y, opacidade) {
-      var geo = new THREE.RingGeometry(interno, externo, 72);
-      geo.rotateX(-Math.PI / 2);
+    /* espuma da beira seguindo a linha d'água irregular */
+    function faixaEspuma(deslocaIn, deslocaOut, y, opacidade) {
+      var seg = 128;
+      var posicoes = [];
+      var indices = [];
+      for (var i = 0; i <= seg; i++) {
+        var ang = (i / seg) * Math.PI * 2;
+        var rp = raioPraia(ang);
+        posicoes.push(Math.cos(ang) * (rp + deslocaIn), y, Math.sin(ang) * (rp + deslocaIn));
+        posicoes.push(Math.cos(ang) * (rp + deslocaOut), y, Math.sin(ang) * (rp + deslocaOut));
+        if (i < seg) {
+          var b = i * 2;
+          indices.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
+        }
+      }
+      var geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(posicoes, 3));
+      geo.setIndex(indices);
       var m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
-        color: 0xffffff, transparent: true, opacity: opacidade, depthWrite: false
+        color: 0xffffff, transparent: true, opacity: opacidade,
+        depthWrite: false, side: THREE.DoubleSide
       }));
-      m.position.y = y;
+      m.renderOrder = 3;
       grupo.add(m);
       return m;
     }
-    var espuma1 = anelEspuma(17.5, 18.85, 0.035, 0.7);
-    var espuma2 = anelEspuma(18.8, 19.7, -0.13, 0.4);
+    var espuma1 = faixaEspuma(-0.45, 0.85, NIVEL_MAR + 0.045, 0.65);
+    var espuma2 = faixaEspuma(1.25, 2.05, NIVEL_MAR + 0.03, 0.32);
+
+    /* LIMITE NATURAL do mar raso: onde aprofunda, anel de água escura
+       + linha de espuma/ondas em r=29,65 (contem para em 29,3) */
+    function anelPlano(interno, externo, y, cor, opacidade) {
+      var geo = new THREE.RingGeometry(interno, externo, 96);
+      geo.rotateX(-Math.PI / 2);
+      var m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
+        color: cor, transparent: true, opacity: opacidade, depthWrite: false
+      }));
+      m.position.y = y;
+      m.renderOrder = 3;
+      grupo.add(m);
+      return m;
+    }
+    var anelFundo = anelPlano(RAIO_LIMITE_VISUAL - 0.15, 36, NIVEL_MAR + 0.02, 0x0a4a7d, 0.5);
+    var espumaLimite = anelPlano(RAIO_LIMITE_VISUAL - 0.28, RAIO_LIMITE_VISUAL + 0.42,
+      NIVEL_MAR + 0.055, 0xffffff, 0.8);
     var arcosEspuma = new THREE.Group();
     grupo.add(arcosEspuma);
-    for (var a = 0; a < 7; a++) {
-      var geoArco = new THREE.RingGeometry(19.5, 20.15, 24, 1, a * 0.92, entre(0.45, 0.8));
+    for (var a = 0; a < 9; a++) {
+      var geoArco = new THREE.RingGeometry(RAIO_LIMITE_VISUAL + 0.9, RAIO_LIMITE_VISUAL + 1.6,
+        24, 1, a * 0.71, entre(0.35, 0.55));
       geoArco.rotateX(-Math.PI / 2);
       var arco = new THREE.Mesh(geoArco, new THREE.MeshBasicMaterial({
-        color: 0xffffff, transparent: true, opacity: 0.45, depthWrite: false
+        color: 0xffffff, transparent: true, opacity: 0.5, depthWrite: false
       }));
-      arco.position.y = -0.16;
+      arco.position.y = NIVEL_MAR + 0.04;
+      arco.renderOrder = 3;
       arcosEspuma.add(arco);
     }
 
@@ -340,7 +477,7 @@ window.CENARIOS['ilha'] = {
     });
     for (var o = 0; o < 22; o++) {
       var angO = rnd() * Math.PI * 2;
-      var raioO = entre(23, 58);
+      var raioO = entre(32, 64);
       var geoOnda = new THREE.RingGeometry(0.75, 1, 20, 1, 0, entre(1.6, 2.6));
       geoOnda.rotateX(-Math.PI / 2);
       var ond = new THREE.Mesh(geoOnda, matOndinha);
@@ -352,35 +489,117 @@ window.CENARIOS['ilha'] = {
       ondinhas.push({ mesh: ond, fase: rnd() * 6.28, escala: escO });
     }
 
-    /* ---------- a ilha ---------- */
-    var geoIlha = new THREE.CylinderGeometry(18.4, 14.6, 1.5, 64);
-    var ilha = new THREE.Mesh(geoIlha, [M.areiaLado, M.areia, M.areiaLado]);
-    ilha.position.y = -0.75;
-    ilha.receiveShadow = true;
-    grupo.add(ilha);
+    /* ---------- a ilha: heightfield da mesma alturaEm ---------- */
+    function distanciaSegmento(px, pz, ax, az, bx, bz) {
+      var dx = bx - ax, dz = bz - az;
+      var t = ((px - ax) * dx + (pz - az) * dz) / (dx * dx + dz * dz);
+      t = t < 0 ? 0 : (t > 1 ? 1 : t);
+      var ex = ax + dx * t - px, ez = az + dz * t - pz;
+      return Math.sqrt(ex * ex + ez * ez);
+    }
+    function distanciaTrilha(x, z) {
+      var menor = 1e9;
+      for (var i = 0; i < TRILHA_MIRANTE.length - 1; i++) {
+        var d = distanciaSegmento(x, z,
+          TRILHA_MIRANTE[i][0], TRILHA_MIRANTE[i][1],
+          TRILHA_MIRANTE[i + 1][0], TRILHA_MIRANTE[i + 1][1]);
+        if (d < menor) menor = d;
+      }
+      return menor;
+    }
+    /* onde nasce grama (cor do terreno + tufos/flores instanciados) */
+    function fatorGrama(x, z, h, inclinacao) {
+      var qCore = Math.sqrt(Math.pow((x + 0.5) / 9.5, 2) + Math.pow((z + 3) / 8, 2));
+      var g = 1 - suave(0.78, 1.02, qCore);
+      var dPal = Math.sqrt(Math.pow(x - 13.5, 2) + Math.pow(z - 12.5, 2));
+      g = Math.max(g, 1 - suave(5.6, 7.9, dPal));
+      var dCla = Math.sqrt(Math.pow(x - 7, 2) + Math.pow(z + 16.5, 2));
+      g = Math.max(g, 1 - suave(3.3, 4.7, dCla));
+      var dLag = Math.sqrt(Math.pow(x - LAGOA.x, 2) + Math.pow(z - LAGOA.z, 2));
+      g = Math.max(g, suave(4.5, 5.4, dLag) * (1 - suave(6.4, 7.8, dLag)));
+      // encosta do morro: grama onde não é íngreme demais
+      var gMorro = suave(0.25, 0.9, h) * (1 - suave(0.72, 1.1, inclinacao));
+      g = Math.max(g, gMorro);
+      if (h < NIVEL_MAR + 0.04) g *= suave(NIVEL_MAR - 0.05, NIVEL_MAR + 0.16, h);
+      return g;
+    }
 
-    // saia submersa ligando a ilha ao raso
-    var saia = por(new THREE.CylinderGeometry(18.2, 27, 1.1, 48), util.mat(0xe3cd8f, { roughness: 1 }),
-      grupo, 0, -1.15, 0);
-    saia.castShadow = false;
+    (function construirTerreno() {
+      var geo = new THREE.PlaneGeometry(78, 78, 168, 168);
+      geo.rotateX(-Math.PI / 2);
+      var pos = geo.attributes.position;
+      var cores = new Float32Array(pos.count * 3);
+      var cAreia = new THREE.Color(0xf2d894);
+      var cAreiaMolhada = new THREE.Color(0xc79f58);
+      var cGrama = new THREE.Color(0x57b04c);
+      var cGramaClara = new THREE.Color(0x74c95e);
+      var cRocha = new THREE.Color(0x8d9299);
+      var cTerra = new THREE.Color(0xc9a86a);
+      var cFundoRaso = new THREE.Color(0xe3cd8f);
+      var cFundoMedio = new THREE.Color(0x2e9db8);
+      var cFundoFundo = new THREE.Color(0x1168ad);
+      var cFundoLagoa = new THREE.Color(0x9db87a);
+      var cor = new THREE.Color();
+      var eps = 0.4;
+      for (var i = 0; i < pos.count; i++) {
+        var x = pos.getX(i);
+        var z = pos.getZ(i);
+        var h = alturaEm(x, z);
+        pos.setY(i, h);
+        var inclinacao = Math.max(
+          Math.abs(alturaEm(x + eps, z) - alturaEm(x - eps, z)),
+          Math.abs(alturaEm(x, z + eps) - alturaEm(x, z - eps))) / (2 * eps);
 
-    // borda de areia molhada
-    var geoMolhada = new THREE.RingGeometry(15.4, 18.45, 64);
-    geoMolhada.rotateX(-Math.PI / 2);
-    var molhada = new THREE.Mesh(geoMolhada, M.areiaMolhada);
-    molhada.position.y = 0.015;
-    molhada.receiveShadow = true;
-    grupo.add(molhada);
-
-    // morro de grama no centro
-    var morro = por(geoEsfera, M.grama, grupo, -0.5, -0.48, -3, 10, 0.95, 8.5);
-    morro.castShadow = false;
-
-    // dunas suaves de areia
-    [[-12.5, 3.5, 3.2], [12.8, -1, 2.7], [6.5, 12.5, 3], [-4, -14.5, 2.8], [14, 9.5, 2.2]].forEach(function (d) {
-      var duna = por(geoEsfera, M.areiaClara, grupo, d[0], -d[2] * 0.32, d[1], d[2], d[2] * 0.42, d[2] * 0.75, 0, rnd() * 3, 0);
-      duna.castShadow = false;
-    });
+        cor.copy(cAreia);
+        // variação orgânica da areia
+        var variacao = 0.95 + 0.05 * Math.sin(x * 1.35 + z * 0.7) * Math.sin(z * 1.15 - x * 0.4);
+        cor.multiplyScalar(variacao);
+        // grama
+        var g = fatorGrama(x, z, h, inclinacao);
+        if (g > 0) {
+          corTmp.copy(cGrama).lerp(cGramaClara,
+            0.5 + 0.5 * Math.sin(x * 2.1) * Math.cos(z * 1.8));
+          cor.lerp(corTmp, g);
+        }
+        // rocha na encosta íngreme e em volta da caverna
+        var dCav = Math.sqrt(Math.pow(x - CAVERNA.x, 2) + Math.pow(z - CAVERNA.z, 2));
+        var fRocha = Math.max(
+          suave(0.68, 1.12, inclinacao) * suave(0.35, 1.1, h),
+          (1 - suave(2.2, 3.6, dCav)) * 0.75);
+        if (fRocha > 0) cor.lerp(cRocha, fRocha);
+        // trilha de terra batida subindo o morro
+        if (h > 0.02) {
+          var dTri = distanciaTrilha(x, z);
+          if (dTri < 1.05) cor.lerp(cTerra, (1 - suave(0.5, 1.05, dTri)) * 0.85);
+        }
+        // areia molhada na linha d'água
+        var fMolhada = 1 - suave(0.04, 0.2, Math.abs(h - NIVEL_MAR));
+        if (fMolhada > 0) cor.lerp(cAreiaMolhada, fMolhada * 0.75);
+        // fundo do mar raso escurecendo com a profundidade
+        if (h < NIVEL_MAR) {
+          var prof = NIVEL_MAR - h;
+          corTmp.copy(cFundoRaso).lerp(cFundoMedio, suave(0.05, 0.85, prof));
+          corTmp.lerp(cFundoFundo, suave(0.8, 2.0, prof));
+          cor.lerp(corTmp, suave(0, 0.14, prof));
+        }
+        // fundo verdinho da lagoa
+        var dLag = Math.sqrt(Math.pow(x - LAGOA.x, 2) + Math.pow(z - LAGOA.z, 2));
+        if (dLag < LAGOA.raio + 0.4 && h < LAGOA.nivelAgua) {
+          cor.lerp(cFundoLagoa, suave(0, 0.4, LAGOA.nivelAgua - h) * 0.8);
+        }
+        cores[i * 3] = cor.r;
+        cores[i * 3 + 1] = cor.g;
+        cores[i * 3 + 2] = cor.b;
+      }
+      geo.setAttribute('color', new THREE.BufferAttribute(cores, 3));
+      geo.computeVertexNormals();
+      var terreno = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
+        map: texTerreno, vertexColors: true, roughness: 1, metalness: 0
+      }));
+      terreno.receiveShadow = true;
+      terreno.castShadow = true;
+      grupo.add(terreno);
+    })();
 
     /* ---------- listas de animação ---------- */
     var copas = [];       // copas de palmeira balançando
@@ -547,11 +766,12 @@ window.CENARIOS['ilha'] = {
     /* ---------- rochas na beira ---------- */
     function rocha(x, z, escala, comMusgo) {
       var mats = [M.rocha, M.rochaEscura, M.rochaClara];
-      var r = por(geoRocha, pegar(mats), grupo, x, escala * 0.32, z,
+      var baseY = soloY(x, z);
+      var r = por(geoRocha, pegar(mats), grupo, x, baseY + escala * 0.32, z,
         escala, escala * entre(0.6, 0.85), escala * entre(0.8, 1.05),
         rnd() * 0.6, rnd() * Math.PI * 2, rnd() * 0.6);
       if (comMusgo) {
-        por(geoEsferaBaixa, M.musgo, grupo, x + entre(-0.2, 0.2), escala * 0.78, z + entre(-0.2, 0.2),
+        por(geoEsferaBaixa, M.musgo, grupo, x + entre(-0.2, 0.2), baseY + escala * 0.78, z + entre(-0.2, 0.2),
           escala * 0.62, escala * 0.22, escala * 0.55);
       }
       return r;
@@ -849,7 +1069,7 @@ window.CENARIOS['ilha'] = {
     /* barris e caixa de suprimentos */
     function barril(x, z, escala, deitado) {
       var g = new THREE.Group();
-      g.position.set(x, deitado ? 0.46 * escala : 0, z);
+      g.position.set(x, soloY(x, z) + (deitado ? 0.46 * escala : 0), z);
       g.scale.setScalar(escala);
       if (deitado) g.rotation.z = Math.PI / 2;
       g.rotation.y = rnd() * 3;
@@ -999,7 +1219,7 @@ window.CENARIOS['ilha'] = {
     /* ---------- conchas, estrelas-do-mar e pedrinhas ---------- */
     function estrelaDoMar(x, z, cor, escala) {
       var g = new THREE.Group();
-      g.position.set(x, 0.07, z);
+      g.position.set(x, soloY(x, z) + 0.07, z);
       g.rotation.y = rnd() * Math.PI * 2;
       g.scale.setScalar(escala);
       grupo.add(g);
@@ -1017,7 +1237,7 @@ window.CENARIOS['ilha'] = {
     }
     function concha(x, z, cor, escala) {
       var g = new THREE.Group();
-      g.position.set(x, 0.05, z);
+      g.position.set(x, soloY(x, z) + 0.05, z);
       g.rotation.y = rnd() * Math.PI * 2;
       g.scale.setScalar(escala);
       grupo.add(g);
@@ -1038,7 +1258,8 @@ window.CENARIOS['ilha'] = {
     var coresConcha = [0xffc9d6, 0xfff1d6, 0xffb59d, 0xd6c9ff, 0xbfe8dd];
     var coresEstrela = [0xff8c42, 0xff6b9d, 0xb388ff, 0xff5252];
     var evitar = [
-      [-9.5, 6.5, 3.4], [6, -6, 2.2], [-5, 3.5, 2.4], [5.6, 8.6, 2.2], [2.6, 5.4, 2], [0, 8, 2]
+      [-9.5, 6.5, 3.4], [6, -6, 2.2], [-5, 3.5, 2.4], [5.6, 8.6, 2.2], [2.6, 5.4, 2], [0, 8, 2],
+      [-19.8, 8.5, 4.2], [15.5, -9.5, 5.2], [-10.8, -8.5, 3.4], [-14.5, -12, 3.2], [7, -16.5, 3.6]
     ];
     function lugarLivre(x, z) {
       for (var i = 0; i < evitar.length; i++) {
@@ -1050,13 +1271,15 @@ window.CENARIOS['ilha'] = {
     }
     var postas = 0;
     var tentativas = 0;
-    while (postas < 18 && tentativas < 160) {
+    while (postas < 24 && tentativas < 320) {
       tentativas++;
       var angS = rnd() * Math.PI * 2;
-      var raioS = entre(11.5, 16.8);
+      // faixa de areia nova: da praia seca até a beirinha do raso
+      var raioS = raioPraia(angS) + entre(-5.5, 0.8);
       var sx = Math.cos(angS) * raioS;
       var sz = Math.sin(angS) * raioS;
       if (!lugarLivre(sx, sz)) continue;
+      if (alturaEm(sx, sz) < -0.35) continue;
       if (postas % 3 === 0) estrelaDoMar(sx, sz, pegar(coresEstrela), entre(0.8, 1.25));
       else concha(sx, sz, pegar(coresConcha), entre(0.8, 1.3));
       postas++;
@@ -1064,7 +1287,7 @@ window.CENARIOS['ilha'] = {
 
     /* pedrinhas na beira (instanciadas) */
     (function pedrinhas() {
-      var total = 80;
+      var total = 150;
       var inst = new THREE.InstancedMesh(geoRocha,
         new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), total);
       var matriz = new THREE.Matrix4();
@@ -1073,12 +1296,14 @@ window.CENARIOS['ilha'] = {
       var cores = [0x9aa0a6, 0xc9cdd1, 0xd8c49a, 0x8d9299, 0xe8dcc0];
       for (var i = 0; i < total; i++) {
         var ang = rnd() * Math.PI * 2;
-        var raio = entre(14.2, 17.8);
-        var esc = entre(0.09, 0.26);
+        var raio = raioPraia(ang) + entre(-3.2, 1.6);
+        var px = Math.cos(ang) * raio;
+        var pz = Math.sin(ang) * raio;
+        var esc = entre(0.09, 0.3);
         euler.set(rnd() * 3, rnd() * 3, rnd() * 3);
         quat.setFromEuler(euler);
         matriz.compose(
-          new THREE.Vector3(Math.cos(ang) * raio, esc * 0.35, Math.sin(ang) * raio),
+          new THREE.Vector3(px, alturaEm(px, pz) + esc * 0.35, pz),
           quat,
           new THREE.Vector3(esc, esc * 0.65, esc)
         );
@@ -1091,7 +1316,7 @@ window.CENARIOS['ilha'] = {
 
     /* tufos de grama e florzinhas no morro (instanciados) */
     (function gramaDetalhe() {
-      var totalTufos = 190;
+      var totalTufos = 420;
       var geoTufo = new THREE.ConeGeometry(0.17, 0.55, 5);
       geoTufo.translate(0, 0.26, 0);
       var tufos = new THREE.InstancedMesh(geoTufo,
@@ -1101,13 +1326,18 @@ window.CENARIOS['ilha'] = {
       var verdes = [0x3c9e44, 0x55bc52, 0x2f8f3a, 0x6cc763];
       var feitos = 0;
       var tent = 0;
-      while (feitos < totalTufos && tent < 900) {
+      while (feitos < totalTufos && tent < 6000) {
         tent++;
         var ang = rnd() * Math.PI * 2;
-        var r = Math.sqrt(rnd()) * 0.96;
-        var x = -0.5 + Math.cos(ang) * r * 9.6;
-        var z = -3 + Math.sin(ang) * r * 8.1;
+        var r = Math.sqrt(rnd()) * 24;
+        var x = Math.cos(ang) * r;
+        var z = Math.sin(ang) * r;
         if (!lugarLivre(x, z)) continue;
+        var hTufo = alturaEm(x, z);
+        if (hTufo < 0.0) continue;
+        var inclTufo = Math.abs(alturaEm(x + 0.4, z) - hTufo) / 0.4;
+        if (fatorGrama(x, z, hTufo, inclTufo) < 0.45) continue;
+        if (distanciaTrilha(x, z) < 0.8) continue;
         quat.setFromEuler(new THREE.Euler(entre(-0.22, 0.22), rnd() * 3, entre(-0.22, 0.22)));
         var esc = entre(0.7, 1.5);
         matriz.compose(
@@ -1123,19 +1353,21 @@ window.CENARIOS['ilha'] = {
       tufos.receiveShadow = true;
       grupo.add(tufos);
 
-      var totalFlores = 70;
+      var totalFlores = 140;
       var flores = new THREE.InstancedMesh(geoEsferaBaixa,
         new THREE.MeshStandardMaterial({ roughness: 0.7, flatShading: true }), totalFlores);
       var coresFlor = [0xff6b9d, 0xffd23f, 0xffffff, 0xb388ff, 0xff8c42];
       feitos = 0;
       tent = 0;
-      while (feitos < totalFlores && tent < 500) {
+      while (feitos < totalFlores && tent < 3000) {
         tent++;
         var angF = rnd() * Math.PI * 2;
-        var rF = Math.sqrt(rnd()) * 0.92;
-        var xf = -0.5 + Math.cos(angF) * rF * 9.4;
-        var zf = -3 + Math.sin(angF) * rF * 7.9;
+        var rF = Math.sqrt(rnd()) * 23;
+        var xf = Math.cos(angF) * rF;
+        var zf = Math.sin(angF) * rF;
         if (!lugarLivre(xf, zf)) continue;
+        if (alturaEm(xf, zf) < 0.0) continue;
+        if (fatorGrama(xf, zf, alturaEm(xf, zf), 0.3) < 0.5) continue;
         quat.identity();
         var escF = entre(0.07, 0.12);
         matriz.compose(
@@ -1200,6 +1432,620 @@ window.CENARIOS['ilha'] = {
       caranguejo = { grupo: g, pernas: pernas, garras: garras, olhos: olhos, centroX: -6.2, centroZ: 12.4 };
       g.position.set(caranguejo.centroX, 0, caranguejo.centroZ);
       pontosInteresse.push({ x: -6.2, z: 12.4, raio: 2.4, texto: 'Um caranguejo apressado! Pra onde ele vai?' });
+    })();
+
+    /* ---------- expansão: áreas novas da ilha grande ---------- */
+    var aguaLagoa = null;
+    var nenufares = [];
+    var cristais = [];
+    var tochaLuz = null;
+    var chamaTocha = null;
+    var cristalLuz = null;
+    var bandeiraMirante = null;
+
+    function tuboEntre(p1, p2, raio, material, pai) {
+      var direcao = p2.clone().sub(p1);
+      var comprimento = direcao.length();
+      var meio = p1.clone().add(p2).multiplyScalar(0.5);
+      var tubo = por(geoCilindro, material, pai, meio.x, meio.y, meio.z,
+        raio, comprimento, raio);
+      tubo.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0),
+        direcao.normalize());
+      return tubo;
+    }
+
+    /* pedras de trilha acumuladas e instanciadas de uma vez */
+    var pedrasTrilha = [];
+    function trilhaPedras(pontos) {
+      for (var s = 0; s < pontos.length - 1; s++) {
+        var ax = pontos[s][0], az = pontos[s][1];
+        var bx = pontos[s + 1][0], bz = pontos[s + 1][1];
+        var comp = Math.sqrt(Math.pow(bx - ax, 2) + Math.pow(bz - az, 2));
+        var passos = Math.max(1, Math.floor(comp / 0.58));
+        for (var i = 0; i < passos; i++) {
+          var t = i / passos;
+          var x = ax + (bx - ax) * t + (i % 2 ? 0.16 : -0.16);
+          var z = az + (bz - az) * t;
+          pedrasTrilha.push({ x: x, z: z });
+        }
+      }
+    }
+    trilhaPedras(TRILHA_MIRANTE);
+    trilhaPedras([[8, -7], [10.6, -8.4], [11.9, -9.1]]);            // até a lagoa
+    trilhaPedras([[7.2, 10.2], [10.2, 11.4], [12.4, 12.2]]);        // até o palmeiral
+    trilhaPedras([[-11.5, 7.6], [-14.8, 8.1], [-17.2, 8.4]]);       // até os destroços
+    trilhaPedras([[-1, -12], [2.6, -14.8], [5.4, -16.1]]);          // até a clareira
+    trilhaPedras([[-6.4, -5.6], [-8.2, -6.6], [-9.2, -7.1]]);       // até a caverna
+    (function montarTrilhas() {
+      var inst = new THREE.InstancedMesh(geoDisco,
+        new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }),
+        pedrasTrilha.length);
+      var matriz = new THREE.Matrix4();
+      var quat = new THREE.Quaternion();
+      var tons = [0xc9cdd1, 0xd8c49a, 0xb9b3aa, 0xe0d2ac];
+      pedrasTrilha.forEach(function (p, i) {
+        quat.setFromEuler(new THREE.Euler(0, rnd() * 3, 0));
+        matriz.compose(
+          new THREE.Vector3(p.x, alturaEm(p.x, p.z) + 0.045, p.z),
+          quat,
+          new THREE.Vector3(entre(0.42, 0.58), 0.09, entre(0.34, 0.46)));
+        inst.setMatrixAt(i, matriz);
+        inst.setColorAt(i, new THREE.Color(pegar(tons)));
+      });
+      inst.receiveShadow = true;
+      grupo.add(inst);
+    })();
+
+    /* rochas grandes acumuladas (encosta, clareira, margens) instanciadas */
+    var listaRochas = [];
+    function rochaInst(x, z, esc, alto, raioColisor, yMax) {
+      listaRochas.push({ x: x, z: z, esc: esc, alto: alto || 1 });
+      if (raioColisor) {
+        var c = { x: x, z: z, raio: raioColisor };
+        if (yMax !== undefined) c.yMax = yMax;
+        colisores.push(c);
+      }
+    }
+
+    /* ----- mirante no topo do morro ----- */
+    (function mirante() {
+      var cx = MORRO.x, cz = MORRO.z, topoY = MORRO.altura;
+      var deck = por(new THREE.CylinderGeometry(2.75, 2.9, 0.22, 24), M.madeira,
+        grupo, cx, topoY + 0.02, cz);
+      deck.castShadow = true;
+      por(geoAnelPlano, M.madeiraEscura, grupo, cx, topoY + 0.14, cz, 2.72, 1.4, 2.72);
+      for (var i = 0; i < 6; i++) {
+        var angP = (i / 6) * Math.PI * 2 + 0.3;
+        var px = cx + Math.cos(angP) * 2.35;
+        var pz = cz + Math.sin(angP) * 2.35;
+        tuboEntre(new THREE.Vector3(px, alturaEm(px, pz) - 0.1, pz),
+          new THREE.Vector3(px, topoY, pz), 0.09, M.troncoEscuro, grupo);
+      }
+      // cerca de corda em volta, com vão onde a trilha chega (NE)
+      var angVao = -0.99;
+      var tops = [];
+      for (var a = 0; a < Math.PI * 2; a += 0.42) {
+        var dif = Math.atan2(Math.sin(a - angVao), Math.cos(a - angVao));
+        if (Math.abs(dif) < 0.52) { tops.push(null); continue; }
+        var fx = cx + Math.cos(a) * 2.45;
+        var fz = cz + Math.sin(a) * 2.45;
+        por(geoCilindro, M.troncoEscuro, grupo, fx, topoY + 0.62, fz, 0.06, 1.0, 0.06);
+        por(geoEsferaBaixa, M.tronco, grupo, fx, topoY + 1.14, fz, 0.09, 0.09, 0.09);
+        colisores.push({ x: fx, z: fz, raio: 0.3, yMin: topoY - 0.7 });
+        tops.push(new THREE.Vector3(fx, topoY + 1.05, fz));
+      }
+      for (var t = 0; t < tops.length; t++) {
+        var atual = tops[t];
+        var proximo = tops[(t + 1) % tops.length];
+        if (!atual || !proximo) continue;
+        tuboEntre(atual, proximo, 0.035, M.corda, grupo);
+        tuboEntre(atual.clone().setY(topoY + 0.66),
+          proximo.clone().setY(topoY + 0.66), 0.03, M.corda, grupo);
+      }
+      // luneta de latão apontada para o mar
+      var lun = new THREE.Group();
+      lun.position.set(cx - 0.95, topoY + 0.13, cz - 0.75);
+      lun.rotation.y = Math.atan2(-0.79, -0.61);
+      grupo.add(lun);
+      for (var p = 0; p < 3; p++) {
+        var angL = (p / 3) * Math.PI * 2;
+        tuboEntre(new THREE.Vector3(Math.cos(angL) * 0.42, 0, Math.sin(angL) * 0.42),
+          new THREE.Vector3(0, 0.95, 0), 0.045, M.troncoEscuro, lun);
+      }
+      var tuboLuneta = por(geoCilindro, M.latao, lun, 0, 1.18, 0.18, 0.13, 1.2, 0.13,
+        Math.PI / 2 - 0.42, 0, 0);
+      tuboLuneta.castShadow = true;
+      por(geoCilindro, M.ferro, lun, 0, 0.95, -0.32, 0.07, 0.3, 0.07, Math.PI / 2 - 0.42, 0, 0);
+      por(geoAnelPlano, M.latao, lun, 0, 1.42, 0.68, 0.16, 1, 0.16, 0.42, 0, 0);
+      colisores.push({ x: cx - 0.95, z: cz - 0.75, raio: 0.45, yMin: topoY - 0.7 });
+      // placa do mirante virada para a trilha
+      var placaG = new THREE.Group();
+      placaG.position.set(cx + 1.95, topoY + 0.13, cz - 1.45);
+      placaG.rotation.y = 2.56;
+      grupo.add(placaG);
+      [-0.62, 0.62].forEach(function (px2) {
+        por(geoTronco, M.troncoEscuro, placaG, px2, 0.55, -0.05, 0.08, 1.15, 0.08);
+      });
+      var placaMir = util.placa('Mirante', {
+        largura: 1.7, altura: 0.5, fundo: '#5a3a1e', corTexto: '#ffe9b8', icone: '🔭'
+      });
+      placaMir.position.set(0, 1.05, 0);
+      placaG.add(placaMir);
+      // bandeira pirata tremulando no topo
+      var mastro = new THREE.Group();
+      mastro.position.set(cx + 1.55, topoY + 0.13, cz + 1.35);
+      grupo.add(mastro);
+      por(geoTronco, M.troncoEscuro, mastro, 0, 1.7, 0, 0.07, 3.45, 0.07);
+      por(geoEsferaBaixa, M.ouro, mastro, 0, 3.5, 0, 0.1, 0.1, 0.1);
+      bandeiraMirante = new THREE.Group();
+      bandeiraMirante.position.set(0, 3.05, 0);
+      bandeiraMirante.rotation.y = 0.6;
+      mastro.add(bandeiraMirante);
+      var pano = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 0.72),
+        new THREE.MeshStandardMaterial({ map: texBandeira, side: THREE.DoubleSide, roughness: 0.9 }));
+      pano.position.x = 0.6;
+      pano.castShadow = true;
+      bandeiraMirante.add(pano);
+      colisores.push({ x: cx + 1.55, z: cz + 1.35, raio: 0.3, yMin: topoY - 0.7 });
+      // banco de tronco para ver o pôr do sol
+      por(geoCilindro, M.tronco, grupo, cx + 0.4, topoY + 0.42, cz + 1.85,
+        0.26, 1.9, 0.26, 0, 0.35, Math.PI / 2);
+      colisores.push({ x: cx + 0.4, z: cz + 1.85, raio: 0.55, yMin: topoY - 0.7 });
+      pontosInteresse.push({
+        x: cx, z: cz, raio: 3.2, y: topoY,
+        texto: 'Mirante! Dá pra ver a ilhota e o mar fundão lá embaixo.'
+      });
+      // corrimão de corda no trecho íngreme da trilha
+      var postesTrilha = [[-7.6, -17.9], [-10.2, -17.4], [-12.2, -15.9]];
+      var topsTrilha = [];
+      postesTrilha.forEach(function (pt) {
+        var hy = alturaEm(pt[0], pt[1]);
+        por(geoCilindro, M.troncoEscuro, grupo, pt[0], hy + 0.42, pt[1], 0.055, 0.9, 0.055);
+        colisores.push({ x: pt[0], z: pt[1], raio: 0.24 });
+        topsTrilha.push(new THREE.Vector3(pt[0], hy + 0.85, pt[1]));
+      });
+      for (var q = 0; q < topsTrilha.length - 1; q++) {
+        tuboEntre(topsTrilha[q], topsTrilha[q + 1], 0.03, M.corda, grupo);
+      }
+    })();
+
+    /* ----- caverna na encosta íngreme (alcova enterável) ----- */
+    (function caverna() {
+      var g = new THREE.Group();
+      g.position.set(CAVERNA.x, 0, CAVERNA.z);
+      g.rotation.y = Math.atan2(0.74, 0.67); // boca virada para o núcleo (SE)
+      grupo.add(g);
+      // interior escuro
+      var casca = por(geoEsfera, M.escuroCaverna, g, 0, 1.15, -0.35, 2.3, 2.0, 2.5);
+      casca.castShadow = false;
+      casca.receiveShadow = false;
+      var piso = por(geoCirculo, M.pisoCaverna, g, 0, 0.045, -0.2, 2.35, 1, 2.35);
+      piso.castShadow = false;
+      // arco de pedras: pilares, fundo e teto
+      var pedras = [
+        [-1.6, 0.75, 0.95, 1.15, 1], [1.6, 0.75, 0.95, 1.15, 1],
+        [-1.75, 0.65, -0.35, 1.3, 1], [1.75, 0.65, -0.35, 1.3, 1],
+        [-1.45, 1.95, 0.75, 0.95, 1], [1.45, 1.95, 0.75, 0.95, 1],
+        [-1.25, 0.9, -1.75, 1.35, 1.1], [1.25, 0.9, -1.75, 1.35, 1.1],
+        [0, 1.0, -2.05, 1.5, 1.15],
+        [-0.7, 2.15, -1.8, 1.1, 1], [0.7, 2.15, -1.8, 1.1, 1],
+        [-2.15, 0.55, 0.3, 1.0, 0.9], [2.15, 0.55, 0.3, 1.0, 0.9],
+        [0, 3.05, -0.5, 1.7, 0.55], [-1.1, 2.9, 0.55, 1.2, 0.5],
+        [1.1, 2.9, 0.55, 1.2, 0.5], [0, 2.95, 1.05, 1.35, 0.5]
+      ];
+      var matsRocha = [M.rocha, M.rochaEscura, M.rochaClara];
+      pedras.forEach(function (pd, i) {
+        por(geoRocha, matsRocha[i % 3], g, pd[0], pd[1], pd[2],
+          pd[3], pd[3] * pd[4], pd[3] * 0.92, rnd() * 0.5, rnd() * 3, rnd() * 0.5);
+        if (pd[1] > 2.4) {
+          por(geoEsferaBaixa, M.musgo, g, pd[0] + entre(-0.3, 0.3),
+            pd[1] + pd[3] * pd[4] * 0.72, pd[2] + entre(-0.3, 0.3),
+            pd[3] * 0.55, pd[3] * 0.18, pd[3] * 0.5).castShadow = false;
+        }
+      });
+      // cristais brilhando no fundo
+      [[-1.15, -1.35], [1.2, -1.5], [0.7, -1.95]].forEach(function (grupoCristal, gi) {
+        for (var i = 0; i < 4; i++) {
+          var esc = entre(0.35, 0.75);
+          var cristal = por(new THREE.OctahedronGeometry(0.22, 0),
+            (i + gi) % 2 ? M.cristalTeal : M.cristalRoxo, g,
+            grupoCristal[0] + entre(-0.3, 0.3), esc * 0.42,
+            grupoCristal[1] + entre(-0.25, 0.25),
+            0.65, esc * 2.1, 0.65, entre(-0.35, 0.35), rnd() * 3, entre(-0.35, 0.35));
+          cristal.castShadow = false;
+          cristais.push({ mesh: cristal, fase: rnd() * 6.28, escalaY: esc * 2.1 });
+        }
+      });
+      cristalLuz = new THREE.PointLight(0x2ee6c8, 3.5, 6.5, 1.8);
+      cristalLuz.position.set(0, 1.0, -1.5);
+      g.add(cristalLuz);
+      // bauzinho escondido
+      var bauzinho = new THREE.Group();
+      bauzinho.position.set(1.02, 0, -0.8);
+      bauzinho.rotation.y = -0.55;
+      g.add(bauzinho);
+      por(geoCaixa, M.madeiraEscura, bauzinho, 0, 0.24, 0, 0.85, 0.48, 0.56);
+      por(geoCaixa, M.madeira, bauzinho, 0, 0.56, 0, 0.9, 0.18, 0.6);
+      [-0.28, 0.28].forEach(function (px) {
+        por(geoCaixa, M.ouro, bauzinho, px, 0.36, 0.3, 0.1, 0.62, 0.04);
+      });
+      por(geoCaixa, M.ouro, bauzinho, 0, 0.48, 0.32, 0.18, 0.22, 0.05);
+      for (var m = 0; m < 8; m++) {
+        por(new THREE.CylinderGeometry(0.09, 0.09, 0.03, 12), M.ouro, bauzinho,
+          entre(-0.5, 0.5), 0.05, entre(0.4, 0.75), entre(-0.3, 0.3), rnd() * 3, 0)
+          .castShadow = false;
+      }
+      // tocha acesa no pilar da entrada
+      tuboEntre(new THREE.Vector3(-1.5, 1.02, 0.98),
+        new THREE.Vector3(-1.34, 1.58, 0.82), 0.05, M.troncoEscuro, g);
+      chamaTocha = por(geoCone,
+        util.mat(0xff9d3f, { emissive: 0xff7b1c, emissiveIntensity: 1.6, roughness: 0.6 }),
+        g, -1.32, 1.82, 0.8, 0.16, 0.46, 0.16);
+      chamaTocha.castShadow = false;
+      por(geoCone,
+        util.mat(0xffd76a, { emissive: 0xffc95e, emissiveIntensity: 1.8, roughness: 0.6 }),
+        g, -1.32, 1.78, 0.8, 0.09, 0.3, 0.09).castShadow = false;
+      tochaLuz = new THREE.PointLight(0xff9d3f, 7, 9, 1.8);
+      tochaLuz.position.set(-1.25, 1.95, 0.9);
+      g.add(tochaLuz);
+      // colisores das paredes (yMax: quem está no teto/encosta não trava)
+      g.updateMatrixWorld(true);
+      [[-1.6, 0.95], [1.6, 0.95], [-1.75, -0.35], [1.75, -0.35],
+       [-1.25, -1.75], [1.25, -1.75], [0, -2.05]].forEach(function (pt) {
+        var mundo = g.localToWorld(new THREE.Vector3(pt[0], 0, pt[1]));
+        colisores.push({ x: mundo.x, z: mundo.z, raio: 0.8, yMax: 2.7 });
+      });
+      pontosInteresse.push({
+        x: CAVERNA.x + 1.63, z: CAVERNA.z + 1.47, raio: 2.9,
+        texto: 'Caverna na encosta... tem cristal brilhando lá dentro!'
+      });
+    })();
+
+    /* rochas da encosta íngreme + promontório NW (instanciadas) */
+    (function rochasEncosta() {
+      var postas = 0;
+      var tent = 0;
+      while (postas < 24 && tent < 200) {
+        tent++;
+        var phi = entre(0.05, 1.45); // lado SE, virado para o núcleo
+        var u = entre(0.42, 0.88);
+        var x = MORRO.x + Math.cos(phi) * MORRO.rx * u;
+        var z = MORRO.z + Math.sin(phi) * MORRO.rz * u;
+        var dCav = Math.sqrt(Math.pow(x - CAVERNA.x, 2) + Math.pow(z - CAVERNA.z, 2));
+        if (dCav < 3.4) continue;
+        var esc = entre(0.65, 1.55);
+        rochaInst(x, z, esc, entre(0.75, 1.05), esc * 0.8, alturaEm(x, z) + 1.4);
+        postas++;
+      }
+      for (var i = 0; i < 8; i++) {
+        var phi2 = entre(3.5, 4.4); // promontório NW descendo pro mar
+        var u2 = entre(0.78, 1.0);
+        var x2 = MORRO.x + Math.cos(phi2) * MORRO.rx * u2;
+        var z2 = MORRO.z + Math.sin(phi2) * MORRO.rz * u2;
+        var esc2 = entre(0.8, 1.6);
+        rochaInst(x2, z2, esc2, 0.9, esc2 * 0.8, alturaEm(x2, z2) + 1.4);
+      }
+    })();
+
+    /* ----- lagoa interna ----- */
+    (function lagoa() {
+      aguaLagoa = por(geoCirculo,
+        util.mat(0x2fb8a8, {
+          roughness: 0.22, transparent: true, opacity: 0.72,
+          emissive: 0x0a5f57, emissiveIntensity: 0.25, depthWrite: false
+        }),
+        grupo, LAGOA.x, LAGOA.nivelAgua, LAGOA.z, LAGOA.raio - 0.1, 1, LAGOA.raio - 0.1);
+      aguaLagoa.castShadow = false;
+      aguaLagoa.renderOrder = 2;
+      // nenúfares boiando
+      for (var i = 0; i < 9; i++) {
+        var ang = rnd() * Math.PI * 2;
+        var d = Math.sqrt(rnd()) * 3.1;
+        var esc = entre(0.3, 0.5);
+        var folha = por(geoCirculo, i % 2 ? M.nenufar : M.folha2, grupo,
+          LAGOA.x + Math.cos(ang) * d, LAGOA.nivelAgua + 0.035,
+          LAGOA.z + Math.sin(ang) * d, esc, 1, esc * entre(0.8, 1));
+        folha.castShadow = false;
+        nenufares.push({ mesh: folha, fase: rnd() * 6.28 });
+        if (i % 3 === 0) {
+          por(geoEsferaBaixa, util.mat(0xff8fb8, { roughness: 0.6 }), grupo,
+            folha.position.x + 0.12, LAGOA.nivelAgua + 0.13, folha.position.z,
+            0.11, 0.1, 0.11).castShadow = false;
+        }
+      }
+      // juncos instanciados na margem
+      var totalJuncos = 110;
+      var geoJunco = new THREE.ConeGeometry(0.045, 1.2, 5);
+      geoJunco.translate(0, 0.6, 0);
+      var juncos = new THREE.InstancedMesh(geoJunco,
+        new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), totalJuncos);
+      var matriz = new THREE.Matrix4();
+      var quat = new THREE.Quaternion();
+      var verdes = [0x3f9e4d, 0x55bc52, 0x2f8f3a, 0x6cc763];
+      for (var j = 0; j < totalJuncos; j++) {
+        var angJ = rnd() * Math.PI * 2;
+        var dJ = entre(LAGOA.raio + 0.15, LAGOA.raio + 0.85);
+        var jx = LAGOA.x + Math.cos(angJ) * dJ;
+        var jz = LAGOA.z + Math.sin(angJ) * dJ;
+        quat.setFromEuler(new THREE.Euler(entre(-0.16, 0.16), rnd() * 3, entre(-0.16, 0.16)));
+        var escJ = entre(0.75, 1.35);
+        matriz.compose(new THREE.Vector3(jx, alturaEm(jx, jz) - 0.04, jz),
+          quat, new THREE.Vector3(escJ, escJ, escJ));
+        juncos.setMatrixAt(j, matriz);
+        juncos.setColorAt(j, new THREE.Color(pegar(verdes)));
+      }
+      juncos.castShadow = true;
+      grupo.add(juncos);
+      // taboas (cabecinhas marrons) entre os juncos
+      var totalTaboas = 34;
+      var taboas = new THREE.InstancedMesh(geoCilindro, M.troncoEscuro, totalTaboas);
+      for (var tb = 0; tb < totalTaboas; tb++) {
+        var angT = rnd() * Math.PI * 2;
+        var dT = entre(LAGOA.raio + 0.25, LAGOA.raio + 0.7);
+        var tx = LAGOA.x + Math.cos(angT) * dT;
+        var tz = LAGOA.z + Math.sin(angT) * dT;
+        quat.setFromEuler(new THREE.Euler(entre(-0.1, 0.1), 0, entre(-0.1, 0.1)));
+        matriz.compose(
+          new THREE.Vector3(tx, alturaEm(tx, tz) + entre(0.75, 1.0), tz),
+          quat, new THREE.Vector3(0.055, 0.34, 0.055));
+        taboas.setMatrixAt(tb, matriz);
+      }
+      grupo.add(taboas);
+      // pedras e palmeiras de verdade em volta
+      for (var r = 0; r < 6; r++) {
+        var angR = (r / 6) * Math.PI * 2 + entre(-0.3, 0.3);
+        var rx = LAGOA.x + Math.cos(angR) * (LAGOA.raio + 1.15);
+        var rz = LAGOA.z + Math.sin(angR) * (LAGOA.raio + 1.15);
+        rochaInst(rx, rz, entre(0.5, 0.85), 0.8, 0.55);
+      }
+      palmeira(11.2, -13.6, 5.8, -0.5, -0.8, 1.7, 1, true);
+      palmeira(20.1, -5.4, 5.5, 0.9, -0.3, 1.6, 1, true);
+      arbusto(12.1, -5.2, 0.95);
+      pontosInteresse.push({
+        x: LAGOA.x, z: LAGOA.z, raio: 3.6,
+        texto: 'Lagoa escondida! Água calminha, dá pra molhar o pé.'
+      });
+    })();
+
+    /* ----- clareira de pedras ao norte ----- */
+    (function clareira() {
+      var cx = 7, cz = -16.5;
+      var centro = por(new THREE.CylinderGeometry(1.15, 1.3, 0.22, 18), M.rochaClara,
+        grupo, cx, alturaEm(cx, cz) + 0.09, cz);
+      centro.castShadow = false;
+      for (var i = 0; i < 9; i++) {
+        var ang = (i / 9) * Math.PI * 2 + 0.2;
+        var x = cx + Math.cos(ang) * 2.9;
+        var z = cz + Math.sin(ang) * 2.9;
+        rochaInst(x, z, entre(0.72, 1.0), 2.3, 0.62);
+      }
+      for (var c = 0; c < 7; c++) {
+        var angC = rnd() * Math.PI * 2;
+        var dC = entre(1.7, 3.6);
+        var mx = cx + Math.cos(angC) * dC;
+        var mz = cz + Math.sin(angC) * dC;
+        var my = alturaEm(mx, mz);
+        por(geoCilindro, M.branco, grupo, mx, my + 0.11, mz, 0.06, 0.22, 0.06)
+          .castShadow = false;
+        por(geoCone, M.vermelho, grupo, mx, my + 0.3, mz, 0.18, 0.17, 0.18)
+          .castShadow = false;
+      }
+      arbusto(10.1, -14.6, 0.9);
+      arbusto(4.4, -18.7, 0.8);
+      palmeira(4.5, -19.2, 5.6, -0.3, -1, 1.7, 1, true);
+    })();
+
+    /* ----- palmeiral denso (instanciado) + palmeiras espalhadas ----- */
+    (function palmeiral() {
+      var posicoes = [];
+      function tentar(x, z) {
+        var h = alturaEm(x, z);
+        if (h < -0.02 || h > 0.7) return;
+        var r = Math.sqrt(x * x + z * z);
+        if (r > raioPraia(Math.atan2(z, x)) - 2.3) return;
+        if (!lugarLivre(x, z)) return;
+        for (var i = 0; i < posicoes.length; i++) {
+          var dx = x - posicoes[i].x, dz = z - posicoes[i].z;
+          if (dx * dx + dz * dz < 3.6) return;
+        }
+        posicoes.push({ x: x, z: z, h: h });
+      }
+      var tent = 0;
+      while (posicoes.length < 24 && tent < 500) {
+        tent++;
+        var ang = rnd() * Math.PI * 2;
+        var d = Math.sqrt(rnd()) * 7.6;
+        tentar(13.5 + Math.cos(ang) * d, 12.5 + Math.sin(ang) * d);
+      }
+      tent = 0;
+      while (posicoes.length < 30 && tent < 300) { // anel em volta da lagoa
+        tent++;
+        var ang2 = rnd() * Math.PI * 2;
+        var d2 = entre(5.9, 7.2);
+        tentar(LAGOA.x + Math.cos(ang2) * d2, LAGOA.z + Math.sin(ang2) * d2);
+      }
+      tent = 0;
+      while (posicoes.length < 36 && tent < 400) { // praia sul e leste
+        tent++;
+        var ang3 = entre(-0.4, 1.9);
+        var r3 = raioPraia(ang3) - entre(3.2, 6.5);
+        tentar(Math.cos(ang3) * r3, Math.sin(ang3) * r3);
+      }
+
+      var total = posicoes.length;
+      var troncos = new THREE.InstancedMesh(geoTronco, M.tronco, total * 3);
+      var folhas = new THREE.InstancedMesh(geoFolha,
+        new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true }), total * 9);
+      var cocos = new THREE.InstancedMesh(geoEsferaBaixa, M.coco, total * 3);
+      var matriz = new THREE.Matrix4();
+      var quat = new THREE.Quaternion();
+      var cima = new THREE.Vector3(0, 1, 0);
+      var verdes = [0x2f9e4f, 0x3cb85c, 0x278a42, 0x45c465];
+      posicoes.forEach(function (p, idx) {
+        var altura = entre(4.6, 6.4);
+        var inclinacao = entre(0.9, 1.9);
+        var dirAng = Math.atan2(p.z, p.x) + entre(-0.7, 0.7); // inclina pro mar
+        var dirX = Math.cos(dirAng), dirZ = Math.sin(dirAng);
+        function ponto(t) {
+          return new THREE.Vector3(
+            p.x + dirX * inclinacao * t * t,
+            p.h + altura * t,
+            p.z + dirZ * inclinacao * t * t);
+        }
+        for (var s = 0; s < 3; s++) {
+          var p0 = ponto(s / 3);
+          var p1 = ponto((s + 1) / 3);
+          var meio = p0.clone().add(p1).multiplyScalar(0.5);
+          var direcao = p1.clone().sub(p0);
+          var raio = 0.33 - s * 0.055;
+          quat.setFromUnitVectors(cima, direcao.clone().normalize());
+          matriz.compose(meio, quat,
+            new THREE.Vector3(raio, direcao.length() * 1.08, raio));
+          troncos.setMatrixAt(idx * 3 + s, matriz);
+        }
+        var topo = ponto(1);
+        for (var f = 0; f < 9; f++) {
+          var yaw = (f / 9) * Math.PI * 2 + entre(-0.15, 0.15);
+          quat.setFromEuler(new THREE.Euler(entre(0.72, 1.22), yaw, 0, 'YXZ'));
+          var escF = entre(0.9, 1.15);
+          matriz.compose(topo.clone().add(new THREE.Vector3(0, 0.14, 0)), quat,
+            new THREE.Vector3(escF, escF, escF));
+          folhas.setMatrixAt(idx * 9 + f, matriz);
+          folhas.setColorAt(idx * 9 + f, new THREE.Color(pegar(verdes)));
+        }
+        for (var c = 0; c < 3; c++) {
+          var angC = (c / 3) * Math.PI * 2 + 0.5;
+          matriz.compose(
+            topo.clone().add(new THREE.Vector3(
+              Math.cos(angC) * 0.34, -0.32, Math.sin(angC) * 0.34)),
+            new THREE.Quaternion(),
+            new THREE.Vector3(0.23, 0.26, 0.23));
+          cocos.setMatrixAt(idx * 3 + c, matriz);
+        }
+        colisores.push({ x: p.x, z: p.z, raio: 0.5 });
+      });
+      troncos.castShadow = true;
+      troncos.receiveShadow = true;
+      folhas.castShadow = true;
+      grupo.add(troncos);
+      grupo.add(folhas);
+      grupo.add(cocos);
+      pontosInteresse.push({
+        x: 13.5, z: 12.5, raio: 3.4,
+        texto: 'Palmeiral! Sombra fresquinha e coco pra todo lado.'
+      });
+    })();
+
+    /* ----- destroços de navio na praia oeste ----- */
+    (function destrocos() {
+      var cx = -19.8, cz = 8.5;
+      var g = new THREE.Group();
+      g.position.set(cx, alturaEm(cx, cz), cz);
+      g.rotation.y = 0.8;
+      grupo.add(g);
+      // casco partido ao meio, tombado
+      var casco = por(geoEsfera, M.madeiraEscura, g, 0, 0.35, -0.6, 1.55, 0.95, 3.1);
+      casco.rotation.z = 0.38;
+      var proa = por(geoEsfera, M.madeira, g, 1.9, 0.18, 3.1, 1.25, 0.75, 1.7);
+      proa.rotation.set(0.2, 0.7, -0.3);
+      por(geoAnelPlano, M.teal, g, 0.32, 0.62, -0.6, 1.42, 1.5, 2.95).rotation.z = 0.38;
+      // costelas expostas
+      for (var i = 0; i < 4; i++) {
+        var costela = por(new THREE.TorusGeometry(1.28, 0.09, 8, 20, Math.PI),
+          M.troncoEscuro, g, 0.1, 0.5, -2.1 + i * 1.05);
+        costela.rotation.z = 0.3;
+      }
+      // tábuas do convés quebradas
+      for (var t = 0; t < 5; t++) {
+        por(geoCaixa, t % 2 ? M.madeira : M.madeiraClara, g,
+          entre(-1.6, 1.6), 0.12 + rnd() * 0.25, entre(-2.6, 2.8),
+          0.42, 0.07, entre(1.2, 2.2), entre(-0.15, 0.15), rnd() * 3, entre(-0.2, 0.2));
+      }
+      // mastro caído com vela rasgada
+      tuboEntre(new THREE.Vector3(-0.5, 1.7, -1.1),
+        new THREE.Vector3(3.6, 0.22, 2.7), 0.14, M.troncoEscuro, g);
+      tuboEntre(new THREE.Vector3(1.2, 1.05, 0.55),
+        new THREE.Vector3(2.9, 0.55, -0.7), 0.07, M.troncoEscuro, g);
+      var geoVela = new THREE.PlaneGeometry(2.7, 1.9, 8, 5);
+      var posVela = geoVela.attributes.position;
+      for (var v = 0; v < posVela.count; v++) {
+        posVela.setZ(v, Math.sin(posVela.getX(v) * 2.2) * 0.16 +
+          Math.cos(posVela.getY(v) * 2.6) * 0.1);
+      }
+      geoVela.computeVertexNormals();
+      var vela = new THREE.Mesh(geoVela, M.velaRasgada);
+      vela.position.set(1.75, 0.62, 1.15);
+      vela.rotation.set(-1.15, 0.35, 0.5);
+      vela.castShadow = true;
+      g.add(vela);
+      // rede de pesca enrolada com boias
+      for (var n = 0; n < 5; n++) {
+        por(new THREE.TorusGeometry(0.52 - n * 0.05, 0.04, 6, 18), M.corda, g,
+          -1.55, 0.16 + n * 0.13, 1.5, 1, 1, 1, Math.PI / 2 + entre(-0.2, 0.2), 0, 0);
+      }
+      por(geoEsferaBaixa, M.vermelho, g, -1.1, 0.35, 1.95, 0.17, 0.17, 0.17);
+      por(geoEsferaBaixa, M.branco, g, -2.0, 0.3, 1.15, 0.15, 0.15, 0.15);
+      por(geoEsferaBaixa, M.laranja, g, -1.45, 0.72, 1.5, 0.14, 0.14, 0.14);
+      // âncora enferrujada cravada na areia
+      var ancora = new THREE.Group();
+      ancora.position.set(-2.6, 0.35, -2.2);
+      ancora.rotation.set(0.5, 0.4, 1.1);
+      g.add(ancora);
+      por(geoCilindro, M.ferro, ancora, 0, 0, 0, 0.08, 1.5, 0.08);
+      por(geoCilindro, M.ferro, ancora, 0, 0.55, 0, 0.07, 0.95, 0.07, 0, 0, Math.PI / 2);
+      por(new THREE.TorusGeometry(0.5, 0.08, 8, 18, Math.PI), M.ferro, ancora,
+        0, -0.65, 0, 1, 1, 1, 0, 0, Math.PI);
+      // barris e caixa do naufrágio (mundo)
+      barril(-17.1, 11.7, 1, false);
+      barril(-16.3, 10.6, 0.9, true);
+      barril(-22.6, 5.2, 0.95, false);
+      palmeira(-17.2, 13.4, 5.4, -0.7, 0.6, 1.6, 1, true);
+      colisores.push({ x: cx, z: cz, raio: 1.7 });
+      colisores.push({ x: cx + 1.58, z: cz + 1.53, raio: 1.45 });
+      colisores.push({ x: cx - 1.58, z: cz - 1.53, raio: 1.45 });
+      pontosInteresse.push({
+        x: cx, z: cz, raio: 3.6,
+        texto: 'Destroços de um navio... o que será que ele carregava?'
+      });
+    })();
+
+    /* pedras grandes espalhadas pela beira nova */
+    (function pedrasBeira() {
+      var postas = 0;
+      var tent = 0;
+      while (postas < 10 && tent < 200) {
+        tent++;
+        var ang = rnd() * Math.PI * 2;
+        var r = raioPraia(ang) + entre(-1.2, 1.4);
+        var x = Math.cos(ang) * r;
+        var z = Math.sin(ang) * r;
+        if (!lugarLivre(x, z)) continue;
+        var esc = entre(0.6, 1.3);
+        rochaInst(x, z, esc, 0.85, esc * 0.8);
+        postas++;
+      }
+    })();
+
+    /* monta as rochas instanciadas acumuladas */
+    (function montarRochas() {
+      var inst = new THREE.InstancedMesh(geoRocha,
+        new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }),
+        listaRochas.length);
+      var matriz = new THREE.Matrix4();
+      var quat = new THREE.Quaternion();
+      var tons = [0x8d9299, 0x6e747c, 0xa8adb3, 0x7d8a7a];
+      listaRochas.forEach(function (ro, i) {
+        quat.setFromEuler(new THREE.Euler(rnd() * 0.5, rnd() * 3, rnd() * 0.5));
+        matriz.compose(
+          new THREE.Vector3(ro.x, alturaEm(ro.x, ro.z) + ro.esc * ro.alto * 0.3, ro.z),
+          quat,
+          new THREE.Vector3(ro.esc, ro.esc * ro.alto, ro.esc * 0.92));
+        inst.setMatrixAt(i, matriz);
+        inst.setColorAt(i, new THREE.Color(pegar(tons)));
+      });
+      inst.castShadow = true;
+      inst.receiveShadow = true;
+      grupo.add(inst);
     })();
 
     /* ---------- nuvens fofas ---------- */
@@ -1271,10 +2117,10 @@ window.CENARIOS['ilha'] = {
         raio: raio, altura: altura, velocidade: velocidade, angulo: fase, fase: fase * 3.1
       });
     }
-    gaivota(15, 13.5, 0.16, 0.4, 1);
-    gaivota(19, 16, -0.12, 2.6, 1.15);
-    gaivota(12.5, 11.5, 0.21, 4.4, 0.85);
-    gaivota(23, 18.5, 0.1, 5.5, 1.25);
+    gaivota(20, 15.5, 0.14, 0.4, 1);
+    gaivota(26, 18, -0.11, 2.6, 1.15);
+    gaivota(16, 13, 0.19, 4.4, 0.85);
+    gaivota(31, 20.5, 0.09, 5.5, 1.25);
 
     /* ---------- ilhotas distantes e veleiro ---------- */
     function ilhota(x, z, escala, rot) {
@@ -1300,6 +2146,8 @@ window.CENARIOS['ilha'] = {
     ilhota(-58, -50, 1.15, 0.6);
     ilhota(66, -40, 0.9, 2.1);
     ilhota(-72, 26, 0.75, 4.0);
+    // ilhota próxima, do outro lado do fundão: visível, fora do alcance
+    ilhota(35, -17, 0.62, 1.4);
 
     var veleiro;
     (function montarVeleiro() {
@@ -1332,8 +2180,17 @@ window.CENARIOS['ilha'] = {
     /* ---------- animação ---------- */
     var alvoGaivota = new THREE.Vector3();
 
-    function atualizar(t, dt) {
+    function atualizar(t, dt, posJogador) {
       dt = dt || 0.016;
+      var px = posJogador ? posJogador.x : 0;
+      var pz = posJogador ? posJogador.z : 0;
+      function pertoDe(x, z, raio) {
+        var dx = px - x, dz = pz - z;
+        return dx * dx + dz * dz < raio * raio;
+      }
+      var pertoBau = pertoDe(6, -6, 30);
+      var pertoCaverna = pertoDe(CAVERNA.x, CAVERNA.z, 30);
+      var pertoLagoa = pertoDe(LAGOA.x, LAGOA.z, 32);
 
       // ondas do mar
       for (var i = 0; i < posMar.count; i++) {
@@ -1348,12 +2205,15 @@ window.CENARIOS['ilha'] = {
       posMar.needsUpdate = true;
       geoMar.computeVertexNormals();
 
-      // espuma respirando na beira
+      // espuma respirando na beira e no limite do fundão
       var pulso = Math.sin(t * 1.25);
-      espuma1.scale.setScalar(1 + pulso * 0.016);
-      espuma1.material.opacity = 0.58 + pulso * 0.2;
-      espuma2.scale.setScalar(1 - pulso * 0.02);
-      espuma2.material.opacity = 0.32 - pulso * 0.13;
+      espuma1.scale.set(1 + pulso * 0.008, 1, 1 + pulso * 0.008);
+      espuma1.material.opacity = 0.55 + pulso * 0.18;
+      espuma2.scale.set(1 - pulso * 0.01, 1, 1 - pulso * 0.01);
+      espuma2.material.opacity = 0.28 - pulso * 0.11;
+      espumaLimite.scale.set(1 + Math.sin(t * 1.6) * 0.006, 1, 1 + Math.sin(t * 1.6) * 0.006);
+      espumaLimite.material.opacity = 0.68 + Math.sin(t * 1.6) * 0.22;
+      anelFundo.material.opacity = 0.46 + Math.sin(t * 0.8) * 0.07;
       arcosEspuma.rotation.y = t * 0.03;
       ondinhas.forEach(function (ond) {
         var s = ond.escala * (1 + Math.sin(t * 1.4 + ond.fase) * 0.16);
@@ -1372,6 +2232,8 @@ window.CENARIOS['ilha'] = {
       guardaSol.rotation.z = 0.16 + Math.sin(t * 0.9) * 0.02;
       bolaPraia.rotation.x = 0.4 + Math.sin(t * 0.6) * 0.08;
 
+      // detalhe do núcleo só anima com o jogador por perto
+      if (pertoBau) {
       // bandeira pirata tremulando
       var posBand = bandeira.geometry.attributes.position;
       for (var b = 0; b < posBand.count; b++) {
@@ -1402,6 +2264,7 @@ window.CENARIOS['ilha'] = {
         gema.mesh.scale.setScalar(s);
         gema.mesh.rotation.y = t * 0.9 + gema.fase;
       });
+      }
 
       // fumacinha da fogueira
       fumacas.forEach(function (fum) {
@@ -1421,7 +2284,8 @@ window.CENARIOS['ilha'] = {
       var ida = Math.sin(t * 0.42);
       cg.position.x = caranguejo.centroX + ida * 2.1;
       cg.position.z = caranguejo.centroZ + Math.cos(t * 0.42) * 0.45;
-      cg.position.y = Math.abs(Math.sin(t * 7.5)) * 0.045;
+      cg.position.y = alturaEm(cg.position.x, cg.position.z) +
+        Math.abs(Math.sin(t * 7.5)) * 0.045;
       cg.rotation.y = 0.12 + Math.cos(t * 0.42) * 0.22;
       cg.rotation.z = Math.sin(t * 7.5) * 0.045;
       caranguejo.pernas.forEach(function (perna) {
@@ -1432,6 +2296,39 @@ window.CENARIOS['ilha'] = {
       caranguejo.olhos.forEach(function (pupila) {
         pupila.position.x = Math.sin(t * 0.9) * 0.045;
       });
+
+      // lagoa calma: água respirando e nenúfares boiando
+      if (pertoLagoa && aguaLagoa) {
+        aguaLagoa.position.y = LAGOA.nivelAgua + Math.sin(t * 0.9) * 0.018;
+        aguaLagoa.material.opacity = 0.68 + Math.sin(t * 0.7) * 0.06;
+        nenufares.forEach(function (n) {
+          n.mesh.position.y = LAGOA.nivelAgua + 0.035 +
+            Math.sin(t * 1.1 + n.fase) * 0.022;
+          n.mesh.rotation.y = Math.sin(t * 0.3 + n.fase) * 0.15;
+        });
+      }
+
+      // caverna: tocha tremulando e cristais pulsando
+      if (pertoCaverna) {
+        if (tochaLuz) {
+          tochaLuz.intensity = 6.4 + Math.sin(t * 11) * 0.9 +
+            Math.sin(t * 23 + 1.7) * 0.6;
+        }
+        if (chamaTocha) {
+          chamaTocha.scale.set(0.16 + Math.sin(t * 13) * 0.02,
+            0.46 + Math.sin(t * 17) * 0.06, 0.16);
+          chamaTocha.rotation.z = Math.sin(t * 9) * 0.12;
+        }
+        if (cristalLuz) cristalLuz.intensity = 3.2 + Math.sin(t * 2.2) * 0.9;
+        cristais.forEach(function (c) {
+          c.mesh.scale.y = c.escalaY * (1 + Math.sin(t * 2.4 + c.fase) * 0.07);
+        });
+      }
+
+      // bandeira do mirante balançando na brisa
+      if (bandeiraMirante) {
+        bandeiraMirante.rotation.y = 0.6 + Math.sin(t * 1.3) * 0.22;
+      }
 
       // gaivotas em círculo, asas batendo
       gaivotas.forEach(function (gav) {
@@ -1476,11 +2373,13 @@ window.CENARIOS['ilha'] = {
     return {
       grupo: grupo,
       spawn: { x: 0, z: 8, rotY: Math.PI },
-      limites: { raio: 17 },
+      limites: { minX: -30, maxX: 30, minZ: -30, maxZ: 30 },
       colisores: colisores,
       pontosInteresse: pontosInteresse,
       ceu: 0x7ec8e8,
-      neblina: { cor: 0xbfe6f2, perto: 40, longe: 110 },
+      neblina: { cor: 0xbfe6f2, perto: 55, longe: 155 },
+      alturaEm: alturaEm,
+      contem: contem,
       atualizar: atualizar
     };
   }

@@ -285,7 +285,7 @@
       velocidade: 0,
       fase: Math.random() * 20,
       tempo: Math.random() * 10,
-      estado: {},
+      estado: { yBase: def.y || 0, yExtra: def.yExtra || 0 },
       comportamento: def.comportamento,
       acenando: 0,
       olhandoJogador: 0,
@@ -302,7 +302,8 @@
   /* ---------------- poses base (depois do animar) ---------------- */
   function poseSentado(npc, alturaAssento) {
     var p = npc.partes;
-    npc.grupo.position.y = (alturaAssento || 0.46) + 0.06 - 0.82 * npc.escalaY;
+    npc.grupo.position.y = (npc.estado.yBase || 0) +
+      (alturaAssento || 0.46) + 0.06 - 0.82 * npc.escalaY;
     p.pernaE.quadril.rotation.x = -1.42;
     p.pernaD.quadril.rotation.x = -1.42;
     p.pernaE.joelho.rotation.x = 1.38;
@@ -348,7 +349,7 @@
     cabeca(npc, -0.22 * k, 0, tremor);
     if (Math.random() < 0.03) {
       var pos = npc.grupo.position;
-      soltarParticula('♪', '#ffd98a', pos.x, npc.altura * 0.92, pos.z,
+      soltarParticula('♪', '#ffd98a', pos.x, pos.y + npc.altura * 0.92, pos.z,
         { escala: 0.22, duracao: 1.4, vy: 0.5, balanco: 0.25 });
     }
   }
@@ -372,7 +373,7 @@
       gestoRir(npc, pulso(ciclo, 7.6, 1.8));
       if (opcoes.balao && Math.random() < dt * 0.05) {
         var pos = npc.grupo.position;
-        soltarParticula(opcoes.balao, '#3a2417', pos.x, npc.altura * 0.86, pos.z,
+        soltarParticula(opcoes.balao, '#3a2417', pos.x, pos.y + npc.altura * 0.86, pos.z,
           { escala: 0.30, duracao: 2.6, vy: 0.16, fundo: 'rgba(247,234,208,0.95)' });
       }
     };
@@ -419,7 +420,7 @@
         var notas = ['♪', '♫', '♩'];
         soltarParticula(notas[Math.floor(Math.random() * 3)],
           ['#ffd98a', '#f0a8b8', '#a8d8f0'][Math.floor(Math.random() * 3)],
-          pos.x + (Math.random() - 0.5) * 0.5, npc.altura * 0.95,
+          pos.x + (Math.random() - 0.5) * 0.5, pos.y + npc.altura * 0.95,
           pos.z + (Math.random() - 0.5) * 0.5,
           { escala: 0.30, duracao: 2.6, vy: 0.45, balanco: 0.35 });
       }
@@ -500,6 +501,8 @@
         /* desvio suave dos colisores do cenário */
         for (var i = 0; i < colisores.length; i++) {
           var c = colisores[i];
+          if (c.yMin !== undefined && (npc.estado.yBase || 0) < c.yMin) continue;
+          if (c.yMax !== undefined && (npc.estado.yBase || 0) > c.yMax) continue;
           var cx = npc.grupo.position.x - c.x;
           var cz = npc.grupo.position.z - c.z;
           var minimo = c.raio + 0.30;
@@ -565,7 +568,7 @@
           var pos = npc.grupo.position;
           var frente = { x: Math.sin(npc.rotBase), z: Math.cos(npc.rotBase) };
           soltarParticula('🎲', '#ffffff',
-            pos.x + frente.x * 0.7, 0.95, pos.z + frente.z * 0.7,
+            pos.x + frente.x * 0.7, pos.y + 0.95, pos.z + frente.z * 0.7,
             { escala: 0.26, duracao: 0.9, vy: 1.1, gravidade: 3.2,
               vx: frente.x * 0.8, vz: frente.z * 0.8 });
         }
@@ -627,10 +630,10 @@
         var pos = npc.grupo.position;
         var frente = { x: Math.sin(npc.rotBase), z: Math.cos(npc.rotBase) };
         soltarParticula('Z', '#a8c8e8',
-          pos.x + frente.x * 0.45, npc.altura * 0.62, pos.z + frente.z * 0.45,
+          pos.x + frente.x * 0.45, pos.y + npc.altura * 0.62, pos.z + frente.z * 0.45,
           { escala: 0.30, duracao: 2.8, vy: 0.34, balanco: 0.3 });
         soltarParticula('○', '#cfe4f5',
-          pos.x + frente.x * 0.5, npc.altura * 0.58, pos.z + frente.z * 0.5,
+          pos.x + frente.x * 0.5, pos.y + npc.altura * 0.58, pos.z + frente.z * 0.5,
           { escala: 0.16 + Math.max(0, ronco) * 0.12, duracao: 1.5, vy: 0.22 });
       }
     };
@@ -651,7 +654,7 @@
       if (Math.random() < dt * 0.07) {
         var pos = npc.grupo.position;
         soltarParticula(contos[Math.floor(Math.random() * contos.length)],
-          '#3a2417', pos.x, npc.altura * 0.9, pos.z,
+          '#3a2417', pos.x, pos.y + npc.altura * 0.9, pos.z,
           { escala: 0.32, duracao: 3, vy: 0.14, fundo: 'rgba(247,234,208,0.95)' });
       }
     };
@@ -682,12 +685,13 @@
       npc.velocidade = Math.min(4.5, Math.hypot(dx, dz) / Math.max(dt, 0.001));
       npc.grupo.position.x = nx;
       npc.grupo.position.z = nz;
-      npc.grupo.position.y = Math.abs(Math.sin(npc.tempo * 7 + npc.fase)) * 0.05;
+      npc.grupo.position.y = (npc.estado.yBase || 0) +
+        Math.abs(Math.sin(npc.tempo * 7 + npc.fase)) * 0.05;
       npc.rotY = Math.atan2(dx, dz);
       npc.grupo.rotation.y = npc.rotY;
       npc.x = nx; npc.z = nz;
       if (Math.random() < dt * 0.10) {
-        soltarParticula('♪', '#f0a8b8', nx, npc.altura * 1.02, nz,
+        soltarParticula('♪', '#f0a8b8', nx, npc.grupo.position.y + npc.altura * 1.02, nz,
           { escala: 0.24, duracao: 1.6, vy: 0.5, balanco: 0.3 });
       }
     };
@@ -709,7 +713,7 @@
           var pos = npc.grupo.position;
           for (var i = 0; i < 3; i++) {
             soltarParticula('✦', '#ffb347',
-              pos.x + frente.x * 0.85, 1.02, pos.z + frente.z * 0.85,
+              pos.x + frente.x * 0.85, pos.y + 1.02, pos.z + frente.z * 0.85,
               { escala: 0.13, duracao: 0.55, vy: 1.3 + Math.random(),
                 vx: (Math.random() - 0.5) * 1.6,
                 vz: (Math.random() - 0.5) * 1.6, gravidade: 4.5 });
@@ -756,7 +760,7 @@
           var pos = npc.grupo.position;
           var frente = { x: Math.sin(npc.rotBase), z: Math.cos(npc.rotBase) };
           soltarParticula('✦', '#ffe9a8',
-            pos.x + frente.x * 0.55, 0.95, pos.z + frente.z * 0.55,
+            pos.x + frente.x * 0.55, pos.y + 0.95, pos.z + frente.z * 0.55,
             { escala: 0.10, duracao: 0.4, vy: 0.5,
               vx: (Math.random() - 0.5), vz: (Math.random() - 0.5),
               gravidade: 3.5 });
@@ -821,7 +825,7 @@
           var pos = npc.grupo.position;
           var frente = { x: Math.sin(npc.rotBase), z: Math.cos(npc.rotBase) };
           soltarParticula('·', '#e8d8a8',
-            pos.x + frente.x * 0.6, 0.8, pos.z + frente.z * 0.6,
+            pos.x + frente.x * 0.6, pos.y + 0.8, pos.z + frente.z * 0.6,
             { escala: 0.14, duracao: 0.8, vy: 0.4, gravidade: 2.6,
               vx: frente.x * 0.9, vz: frente.z * 0.9 });
         }
@@ -842,6 +846,37 @@
       braco(npc, 1, -0.35, 0.95);
       tronco(npc, 0.03, 0, Math.sin(npc.tempo * 1.1) * 0.05);
       cabeca(npc, 0.28, Math.sin(npc.tempo * 0.8) * 0.2, 0);
+    };
+  }
+
+  /* cozinheira: mexe a panela em círculos, prova e tempera */
+  function compCozinheira() {
+    return function (npc, t, dt) {
+      poseEmPe(npc);
+      npc.grupo.rotation.y = npc.rotBase +
+        Math.sin(npc.tempo * 0.35 + npc.fase) * 0.10;
+      var ciclo = (npc.tempo + npc.fase) % 9;
+      if (ciclo < 6.5) {
+        var giro = npc.tempo * 3.1;
+        braco(npc, 1, -0.95 + Math.sin(giro) * 0.22, 0.30 + Math.cos(giro) * 0.16);
+        braco(npc, -1, -0.55, 0.42);
+        tronco(npc, 0.16 + Math.sin(giro) * 0.03, Math.cos(giro) * 0.05, 0);
+        cabeca(npc, 0.34, Math.sin(npc.tempo * 0.8) * 0.12, 0);
+        if (Math.random() < dt * 0.8) {
+          var pos = npc.grupo.position;
+          var frente = { x: Math.sin(npc.rotBase), z: Math.cos(npc.rotBase) };
+          soltarParticula('○', '#f5e6c8',
+            pos.x + frente.x * 0.62, pos.y + 1.15, pos.z + frente.z * 0.62,
+            { escala: 0.16, duracao: 1.8, vy: 0.42, balanco: 0.3 });
+        }
+      } else {
+        /* prova a colher e aprova com a cabeça */
+        var k = pulso(ciclo, 6.5, 2.5);
+        braco(npc, 1, -0.95 - k * 0.85, 0.30 - k * 0.12);
+        braco(npc, -1, -0.45, 0.5);
+        tronco(npc, 0.10 - k * 0.06, 0, 0);
+        cabeca(npc, 0.30 - k * 0.42 + Math.sin(npc.tempo * 5) * 0.05 * k, 0, 0);
+      }
     };
   }
 
@@ -914,7 +949,7 @@
         'Se a música agradou, a caneca cheia é o aplauso que eu prefiro.'
       ],
       comportamento: compBardo(),
-      preparar: function (npc) { npc.estado.yBase = 0.16; }
+      preparar: function (npc) { npc.estado.yExtra = 0.16; }
     });
     /* plateia do bardo */
     grupoNPCs.add(criarBanquinho(-5.55, 4.05));
@@ -1042,6 +1077,62 @@
         'Essa cicatriz? Foi um coelho. Um coelho muito bravo.'
       ],
       comportamento: compContador()
+    });
+
+    /* cozinheira no fogão da cozinha nova */
+    novoNPC({
+      nome: 'Marta', papel: 'cozinheira', raca: 'humano', classe: 'monge',
+      estiloCabelo: 'preso', x: 5.6, z: -11.55, rotY: Math.PI,
+      falas: [
+        'Sai da frente do fogão, querido, que o ensopado não espera.',
+        'O segredo? Paciência, sal e um Bram que não belisque.',
+        'Se ouvir a panela cantar, é porque tá quase pronto.'
+      ],
+      comportamento: compCozinheira()
+    });
+    /* hóspede no corrimão do mezanino, olhando o salão */
+    novoNPC({
+      nome: 'Sera', papel: 'hóspede do quarto 2', raca: 'meio-elfo',
+      classe: 'patrulheiro', estiloCabelo: 'longo',
+      x: -2.2, z: 4.18, y: 3.1, rotY: Math.PI,
+      falas: [
+        'Daqui de cima dá pra ver quem chega antes de todo mundo.',
+        'O quarto é pequeno, mas a cama é macia. Recomendo.',
+        'Amanhã pego a estrada do norte. Hoje, só observo.'
+      ],
+      comportamento: compClienteBalcao(),
+      preparar: function (npc) { segurar(npc, criarCaneca(), 1, 0, 0.02, 0.06); }
+    });
+    /* provador de vinhos na adega */
+    novoNPC({
+      nome: 'Bento', papel: 'provador de vinhos', raca: 'halfling',
+      classe: 'bardo', estiloCabelo: 'cacheado',
+      x: -3.2, z: -9.55, rotY: 0.6,
+      falas: [
+        'Esse aqui tem notas de ameixa e de adega mal ventilada.',
+        'O Bram me deixa provar em troca de não contar o preço.',
+        'Shhh. Vinho bom se ouve antes de beber.'
+      ],
+      comportamento: compClienteBalcao(),
+      preparar: function (npc) { segurar(npc, criarCaneca(), 1, 0, 0.02, 0.06); }
+    });
+    /* lenhador passeando pelo quintal */
+    novoNPC({
+      nome: 'Tomás', papel: 'lenhador', raca: 'humano', classe: 'barbaro',
+      barba: true, estiloCabelo: 'curto',
+      x: 10.7, z: 1.35, rotY: -Math.PI / 2,
+      falas: [
+        'A lenha do inverno já tá cortada. Quase toda.',
+        'O cavalo do estábulo morde quem não conhece. Cuidado.',
+        'Quintal bom é quintal com cheiro de feno.'
+      ],
+      comportamento: compRota([
+        { x: 10.7, z: 1.35, espera: 3 },
+        { x: 12.5, z: 6, espera: 2 },
+        { x: 17, z: 5, espera: 2.5 },
+        { x: 18, z: -4, espera: 2 },
+        { x: 12, z: -6, espera: 2.5 }
+      ], { velocidade: 1.5 })
     });
   }
 
@@ -1188,12 +1279,16 @@
         'Patrulha é chata até o dia em que não é.'
       ],
       comportamento: compRota([
-        { x: 2.6, z: -13.2, rotY: Math.PI, espera: 3 },
+        { x: 2.6, z: -24, rotY: Math.PI, espera: 3 },
+        { x: 2.6, z: -13.2, espera: 1.2 },
         { x: 2.6, z: -5.5, espera: 1.2 },
         { x: 2.6, z: 5.5, espera: 1.2 },
-        { x: 2.6, z: 13.2, rotY: 0, espera: 3 },
+        { x: 2.6, z: 13.2, espera: 1.2 },
+        { x: 2.6, z: 24, rotY: 0, espera: 3 },
+        { x: 2.6, z: 13.2, espera: 1.2 },
         { x: 2.6, z: 5.5, espera: 1.2 },
-        { x: 2.6, z: -5.5, espera: 1.2 }
+        { x: 2.6, z: -5.5, espera: 1.2 },
+        { x: 2.6, z: -13.2, espera: 1.2 }
       ], { velocidade: 1.9 })
     });
     /* crianças correndo em volta da fonte */
@@ -1223,13 +1318,13 @@
         estiloCabelo: 'cacheado',
         falas: ['Com licença, com licença! Carta urgente!',
           'Eu conheço cada beco dessa vila de olhos fechados.'],
-        rota: [{ x: -1.8, z: -13, espera: 1.5 }, { x: -1.8, z: 13, espera: 1.5 }],
+        rota: [{ x: -1.8, z: -24, espera: 1.5 }, { x: -1.8, z: 24, espera: 1.5 }],
         idaEVolta: true, velocidade: 2.3 },
       { nome: 'Nyx', papel: 'viajante', raca: 'tiefling', classe: 'bruxo',
         estiloCabelo: 'longo',
         falas: ['Só de passagem. A vila é… acolhedora.',
           'Não, os chifres não doem. Obrigada por perguntar.'],
-        rota: [{ x: 13, z: 1.8, espera: 2.5 }, { x: -13, z: 1.8, espera: 2.5 }],
+        rota: [{ x: 24, z: 1.8, espera: 2.5 }, { x: -20, z: 1.8, espera: 2.5 }],
         idaEVolta: true, velocidade: 1.4 },
       { nome: 'Thalan', papel: 'estudioso', raca: 'elfo', subraca: 'alto',
         classe: 'mago', estiloCabelo: 'longo',
@@ -1238,6 +1333,85 @@
         rota: [{ x: 5.5, z: 5.5, espera: 3 }, { x: -5.5, z: 5.5, espera: 3 },
                { x: -5.5, z: -5.5, espera: 3 }, { x: 5.5, z: -5.5, espera: 3 }] }
     ];
+    /* feirante atrás da barraca do mercado novo */
+    novoNPC({
+      nome: 'Rute', papel: 'feirante', raca: 'humano', classe: 'bardo',
+      estiloCabelo: 'preso', x: -26.9, z: -9.5, rotY: Math.PI / 2,
+      falas: [
+        'Maçã fresquinha! Colhida hoje, ou quase hoje!',
+        'Leva três que eu faço preço de duas e meia.',
+        'O mercado novo ficou bonito, né? Eu tava aqui antes dele.'
+      ],
+      comportamento: compClienteBalcao()
+    });
+    /* sacerdote nos degraus do templo */
+    novoNPC({
+      nome: 'Padre Anselmo', papel: 'sacerdote do templo', raca: 'humano',
+      classe: 'clerigo', barba: true, estiloCabelo: 'curto',
+      corCabelo: '#d8d0c0', x: 12.5, z: -19.3, rotY: 0,
+      falas: [
+        'O templo está aberto para quem busca silêncio.',
+        'O sino toca ao meio-dia. E quando o vento quer.',
+        'Aventureiros são bem-vindos. As armas, nem tanto.'
+      ],
+      comportamento: compClienteBalcao()
+    });
+    /* guarda patrulhando do portão até a ponte quebrada */
+    novoNPC({
+      nome: 'Rui', papel: 'guarda do portão', raca: 'humano',
+      classe: 'guerreiro', estiloCabelo: 'curto',
+      x: 1.9, z: 26.8, rotY: Math.PI,
+      falas: [
+        'A ponte caiu faz dois invernos. Ninguém conserta.',
+        'Do portão pra fora, a estrada é por sua conta.',
+        'Se for até o rio, não tenta atravessar. Sério.'
+      ],
+      comportamento: compRota([
+        { x: 1.9, z: 26.8, rotY: 0, espera: 3.5 },
+        { x: 1.6, z: 33, espera: 1.5 },
+        { x: 1.6, z: 36.8, rotY: 0, espera: 4 },
+        { x: 1.6, z: 33, espera: 1.5 }
+      ], { velocidade: 1.7 })
+    });
+    /* hortelão na horta */
+    novoNPC({
+      nome: 'Seu Dito', papel: 'hortelão', raca: 'halfling',
+      classe: 'druida', estiloCabelo: 'cacheado',
+      x: -17, z: 23.5, rotY: -0.8,
+      falas: [
+        'A abóbora desse ano vai ganhar prêmio. De novo.',
+        'O espantalho trabalha mais que muito guarda por aí.',
+        'Pisa fora do canteiro, por favor. Obrigado.'
+      ],
+      comportamento: compClienteBalcao()
+    });
+    /* cidadãos passeando pelas ruas do anel novo */
+    var anel = [
+      { nome: 'Célia', papel: 'moradora', raca: 'humano', classe: 'monge',
+        estiloCabelo: 'longo',
+        falas: ['A cidade cresceu tanto que me perco no caminho de casa.',
+          'Já viu o mercado novo? Tem de tudo.'],
+        rota: [{ x: -20, z: -10, espera: 2 }, { x: -20, z: 10, espera: 2 },
+               { x: -10, z: 18, espera: 2 }, { x: 10, z: 18, espera: 2 }] },
+      { nome: 'Orin', papel: 'viajante anão', raca: 'anao',
+        subraca: 'colina', classe: 'guerreiro', barba: true,
+        estiloCabelo: 'tranca',
+        falas: ['Vim pelo templo, fiquei pela cerveja da taverna.',
+          'Muralha nova, cidade nova. Gostei.'],
+        rota: [{ x: 20, z: 10, espera: 2.5 }, { x: 20, z: -10, espera: 2.5 },
+               { x: 10, z: -18, espera: 2.5 }, { x: -10, z: -18, espera: 2.5 }] }
+    ];
+    anel.forEach(function (def) {
+      novoNPC({
+        nome: def.nome, papel: def.papel, raca: def.raca,
+        subraca: def.subraca, classe: def.classe, barba: def.barba,
+        estiloCabelo: def.estiloCabelo,
+        x: def.rota[0].x, z: def.rota[0].z, rotY: 0,
+        falas: def.falas,
+        comportamento: compRota(def.rota, { velocidade: 1.5 })
+      });
+    });
+
     passeios.forEach(function (def) {
       novoNPC({
         nome: def.nome, papel: def.papel, raca: def.raca,
@@ -1256,6 +1430,7 @@
 
   /* ---------------- API ---------------- */
   var ELENCOS = { taberna: montarTaberna, cidade: montarCidade };
+  var alturaEmCenario = null;
 
   function entrar(chave, dados) {
     lista = [];
@@ -1263,6 +1438,8 @@
     npcProximo = null;
     grupoNPCs = null;
     colisores = (dados && dados.colisores) || [];
+    alturaEmCenario = (dados && typeof dados.alturaEm === 'function')
+      ? dados.alturaEm : null;
     if (!ELENCOS[chave] || !dados || !dados.grupo) return;
     grupoNPCs = new THREE.Group();
     dados.grupo.add(grupoNPCs);
@@ -1280,7 +1457,16 @@
       var dx = posJogador.x - npc.grupo.position.x;
       var dz = posJogador.z - npc.grupo.position.z;
       var dist = Math.hypot(dx, dz);
-      if (dist < menorDist) { menorDist = dist; npcProximo = npc; }
+      if (dist < menorDist &&
+          Math.abs((posJogador.y || 0) - npc.grupo.position.y) < 1.9) {
+        menorDist = dist; npcProximo = npc;
+      }
+      /* chão do cenário (rampa, mezanino, porão): yBase acompanha */
+      if (alturaEmCenario) {
+        npc.estado.yBase = alturaEmCenario(
+          npc.grupo.position.x, npc.grupo.position.z,
+          npc.estado.yBase || 0) + (npc.estado.yExtra || 0);
+      }
       /* longe demais: não anima detalhe (a pose fica) */
       if (dist > 30) continue;
       /* ordem: primeiro o animar() do boneco (idle/passada, com a
@@ -1323,7 +1509,7 @@
     npc.acenando = 1.6;
     npc.olhandoJogador = 3.2;
     var p = npc.grupo.position;
-    soltarParticula('♥', '#f0a8b8', p.x, npc.altura * 1.02, p.z,
+    soltarParticula('♥', '#f0a8b8', p.x, p.y + npc.altura * 1.02, p.z,
       { escala: 0.26, duracao: 1.6, vy: 0.5, balanco: 0.25 });
     return true;
   }
@@ -1333,6 +1519,7 @@
     for (var i = 0; i < lista.length; i++) {
       var npc = lista[i];
       if (!npc.raioColisao) continue;
+      if (Math.abs((pos.y || 0) - npc.grupo.position.y) > 1.6) continue;
       var dx = pos.x - npc.grupo.position.x;
       var dz = pos.z - npc.grupo.position.z;
       var minimo = npc.raioColisao + (raioJogador || 0.35);

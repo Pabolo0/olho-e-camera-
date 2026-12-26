@@ -460,7 +460,7 @@ window.CENARIOS['taberna'] = {
     var pendurados = [];
 
     // ---------- Sala: piso, paredes, teto, vigas ----------
-    var LARG = 18, PROF = 14, ALT = 4.6;
+    var LARG = 18, PROF = 14, ALT = 6.3;
     var piso = new THREE.Mesh(new THREE.PlaneGeometry(LARG, PROF), M.piso);
     piso.rotation.x = -Math.PI / 2;
     piso.receiveShadow = true;
@@ -475,10 +475,16 @@ window.CENARIOS['taberna'] = {
     function parede(mat, w, x, z, ry) {
       return caixa(grupo, mat, w, ALT, 0.3, x, ALT / 2, z, ry); // castShadow: interior noturno
     }
-    parede(M.paredeLonga, LARG + 0.6, 0, -PROF / 2 - 0.15, 0);          // norte (balcão)
+    // norte (balcão) com vão de porta p/ cozinha em x=4,6 (lintel acima de 2,45)
+    caixa(grupo, M.paredeLonga, 13.35, ALT, 0.3, -2.625, ALT / 2, -PROF / 2 - 0.15);
+    caixa(grupo, M.paredeLonga, 4.15, ALT, 0.3, 7.225, ALT / 2, -PROF / 2 - 0.15);
+    caixa(grupo, M.paredeLonga, 1.1, ALT - 2.45, 0.3, 4.6, 2.45 + (ALT - 2.45) / 2, -PROF / 2 - 0.15);
     parede(M.paredeLonga, LARG + 0.6, 0, PROF / 2 + 0.15, 0);           // sul (porta)
     parede(M.paredeCurta, PROF + 0.6, -LARG / 2 - 0.15, 0, Math.PI / 2); // oeste (lareira)
-    parede(M.paredeCurta, PROF + 0.6, LARG / 2 + 0.15, 0, Math.PI / 2);  // leste (janela)
+    // leste (janela) com vão de porta p/ quintal em z=-5,6 (lintel acima de 2,4)
+    caixa(grupo, M.paredeCurta, 1.1, ALT, 0.3, LARG / 2 + 0.15, ALT / 2, -6.75, Math.PI / 2);
+    caixa(grupo, M.paredeCurta, 12.3, ALT, 0.3, LARG / 2 + 0.15, ALT / 2, 1.15, Math.PI / 2);
+    caixa(grupo, M.paredeCurta, 1.2, ALT - 2.4, 0.3, LARG / 2 + 0.15, 2.4 + (ALT - 2.4) / 2, -5.6, Math.PI / 2);
 
     // Rodapé e lambril de madeira nas paredes livres
     function lambril(x, z, comprimento, ry) {
@@ -493,9 +499,9 @@ window.CENARIOS['taberna'] = {
       }
     }
     lambril(0, PROF / 2 - 0.04, LARG - 0.4, Math.PI);       // sul
-    lambril(LARG / 2 - 0.04, 0, PROF - 0.4, -Math.PI / 2);  // leste
+    lambril(LARG / 2 - 0.04, 0.9, 11.0, -Math.PI / 2);       // leste (sem cruzar a porta do quintal)
     lambril(-LARG / 2 + 0.04, 4.4, 5.0, Math.PI / 2);       // oeste, trecho sul
-    lambril(5.6, -PROF / 2 + 0.04, 6.4, 0);                 // norte, trecho leste
+    lambril(6.95, -PROF / 2 + 0.04, 3.5, 0);                // norte, trecho leste (sem cruzar a porta da cozinha)
 
     // Vigas do teto + caibros
     for (var vz = -5.6; vz <= 5.7; vz += 2.8) {
@@ -508,10 +514,11 @@ window.CENARIOS['taberna'] = {
     // Pilares de madeira com base de pedra e mão-francesa
     var pilares = [[-6.5, 3.8], [6.5, 3.8], [-6.5, -3.6], [6.5, -3.6]];
     pilares.forEach(function (p) {
+      var topoPilar = p[1] > 0 ? 3.0 : ALT; // sul: sustenta o mezanino; norte: teto
       caixa(grupo, M.pedra, 0.62, 0.5, 0.62, p[0], 0.25, p[1]);
-      caixa(grupo, M.viga, 0.34, ALT - 0.5, 0.34, p[0], 0.5 + (ALT - 0.5) / 2, p[1]);
-      caixa(grupo, M.madeiraEscura, 0.52, 0.2, 0.52, p[0], ALT - 0.42, p[1]);
-      var mao = caixa(grupo, M.viga, 0.14, 1.15, 0.14, p[0] + (p[0] < 0 ? 0.42 : -0.42), ALT - 0.85, p[1]);
+      caixa(grupo, M.viga, 0.34, topoPilar - 0.5, 0.34, p[0], 0.5 + (topoPilar - 0.5) / 2, p[1]);
+      caixa(grupo, M.madeiraEscura, 0.52, 0.2, 0.52, p[0], topoPilar - 0.42, p[1]);
+      var mao = caixa(grupo, M.viga, 0.14, 1.15, 0.14, p[0] + (p[0] < 0 ? 0.42 : -0.42), topoPilar - 0.85, p[1]);
       mao.rotation.z = (p[0] < 0 ? -1 : 1) * Math.PI / 4.6;
     });
 
@@ -736,15 +743,18 @@ window.CENARIOS['taberna'] = {
       pendurados.push({ grupo: g, fase: rnd() * 10, amp: 0.025 });
       return g;
     }
-    lanterna(-4.6, -5.3, 1.15);
-    lanterna(0.6, -5.3, 1.15);
+    lanterna(-4.6, -5.3, 2.85);
+    lanterna(0.6, -5.3, 2.85);
 
-    // Porta da despensa (norte, leste) com cortina
-    caixa(grupo, M.viga, 1.3, 2.7, 0.1, 4.6, 1.35, -6.94);
-    caixa(grupo, M.carvao, 1.05, 2.45, 0.06, 4.6, 1.23, -6.9);
-    var cortina = caixa(grupo, M.tecidoVermelho, 0.62, 2.3, 0.05, 4.32, 1.28, -6.84);
-    cortina.rotation.z = 0.03;
-    cil(grupo, M.latao, 0.02, 0.02, 1.3, 4.6, 2.52, -6.82, 8).rotation.z = Math.PI / 2;
+    // Porta real da cozinha (norte, leste): batentes, lintel de madeira e
+    // cortina amarrada de lado — o vão na parede está na montagem das paredes
+    caixa(grupo, M.viga, 0.14, 2.5, 0.36, 4.0, 1.25, -7.12);
+    caixa(grupo, M.viga, 0.14, 2.5, 0.36, 5.2, 1.25, -7.12);
+    caixa(grupo, M.viga, 1.5, 0.2, 0.4, 4.6, 2.52, -7.12);
+    var cortina = caixa(grupo, M.tecidoVermelho, 0.3, 2.3, 0.07, 4.16, 1.28, -6.88);
+    cortina.rotation.z = 0.05;
+    torus(grupo, M.latao, 0.16, 0.02, 4.16, 1.35, -6.86, Math.PI / 2);
+    cil(grupo, M.latao, 0.02, 0.02, 1.5, 4.6, 2.68, -6.85, 8).rotation.z = Math.PI / 2;
 
     // Cardápio na parede norte
     caixa(grupo, M.viga, 0.95, 1.2, 0.06, 6.6, 2.35, -6.93);
@@ -859,7 +869,7 @@ window.CENARIOS['taberna'] = {
     grupo.add(faiscas);
 
     // ---------- Janela leste com luz fria ----------
-    var JAN_Z = -1.5, JAN_Y = 2.45;
+    var JAN_Z = -3.9, JAN_Y = 2.45;
     var vidroJanela = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 2.0),
       new THREE.MeshBasicMaterial({ map: texJanela }));
     vidroJanela.position.set(LARG / 2 - 0.03, JAN_Y, JAN_Z);
@@ -894,18 +904,18 @@ window.CENARIOS['taberna'] = {
     feixe.rotation.set(Math.PI / 2, 0, 0.42);
     grupo.add(feixe);
 
-    // Janelinha sul (só vidro aceso, sem luz própria)
+    // Janelinha sul do quarto 4 do mezanino (só vidro aceso, sem luz própria)
     var vidroSul = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.3),
       new THREE.MeshBasicMaterial({ map: texJanela }));
-    vidroSul.position.set(5.8, 2.7, PROF / 2 - 0.03);
+    vidroSul.position.set(5.8, 4.75, PROF / 2 - 0.03);
     vidroSul.rotation.y = Math.PI;
     grupo.add(vidroSul);
-    caixa(grupo, M.viga, 1.34, 0.13, 0.12, 5.8, 3.42, PROF / 2 - 0.06);
-    caixa(grupo, M.viga, 1.34, 0.13, 0.12, 5.8, 1.98, PROF / 2 - 0.06);
-    caixa(grupo, M.viga, 0.13, 1.56, 0.12, 5.14, 2.7, PROF / 2 - 0.06);
-    caixa(grupo, M.viga, 0.13, 1.56, 0.12, 6.46, 2.7, PROF / 2 - 0.06);
-    caixa(grupo, M.viga, 0.07, 1.3, 0.08, 5.8, 2.7, PROF / 2 - 0.05);
-    caixa(grupo, M.viga, 1.1, 0.07, 0.08, 5.8, 2.7, PROF / 2 - 0.05);
+    caixa(grupo, M.viga, 1.34, 0.13, 0.12, 5.8, 5.47, PROF / 2 - 0.06);
+    caixa(grupo, M.viga, 1.34, 0.13, 0.12, 5.8, 4.03, PROF / 2 - 0.06);
+    caixa(grupo, M.viga, 0.13, 1.56, 0.12, 5.14, 4.75, PROF / 2 - 0.06);
+    caixa(grupo, M.viga, 0.13, 1.56, 0.12, 6.46, 4.75, PROF / 2 - 0.06);
+    caixa(grupo, M.viga, 0.07, 1.3, 0.08, 5.8, 4.75, PROF / 2 - 0.05);
+    caixa(grupo, M.viga, 1.1, 0.07, 0.08, 5.8, 4.75, PROF / 2 - 0.05);
 
     // ---------- Porta de entrada (sul) ----------
     caixa(grupo, M.viga, 1.7, 3.0, 0.14, 0, 1.5, PROF / 2 - 0.05);
@@ -927,21 +937,21 @@ window.CENARIOS['taberna'] = {
     poster.rotation.y = Math.PI;
     poster.rotation.z = 0.025;
     grupo.add(poster);
-    caixa(grupo, M.viga, 1.72, 1.22, 0.07, 3.4, 2.5, PROF / 2 - 0.05);
+    caixa(grupo, M.viga, 1.72, 1.22, 0.07, 3.4, 2.3, PROF / 2 - 0.05);
     var quadro = new THREE.Mesh(new THREE.PlaneGeometry(1.55, 1.05),
       new THREE.MeshStandardMaterial({ map: texQuadro, roughness: 0.85 }));
-    quadro.position.set(3.4, 2.5, PROF / 2 - 0.1);
+    quadro.position.set(3.4, 2.3, PROF / 2 - 0.1);
     quadro.rotation.y = Math.PI;
     grupo.add(quadro);
 
     // Espadas cruzadas e escudo na parede leste (trecho sul)
-    var escudo2 = cil(grupo, util.mat(0x7a2026, { roughness: 0.7 }), 0.4, 0.4, 0.06, LARG / 2 - 0.1, 2.7, 3.1, 20);
+    var escudo2 = cil(grupo, util.mat(0x7a2026, { roughness: 0.7 }), 0.4, 0.4, 0.06, LARG / 2 - 0.1, 1.95, 5.6, 20);
     escudo2.rotation.z = Math.PI / 2;
-    torus(grupo, M.latao, 0.4, 0.026, LARG / 2 - 0.14, 2.7, 3.1, 0, Math.PI / 2);
-    esfera(grupo, M.latao, 0.11, LARG / 2 - 0.16, 2.7, 3.1, 0.55, 1, 1);
+    torus(grupo, M.latao, 0.4, 0.026, LARG / 2 - 0.14, 1.95, 5.6, 0, Math.PI / 2);
+    esfera(grupo, M.latao, 0.11, LARG / 2 - 0.16, 1.95, 5.6, 0.55, 1, 1);
     [-0.62, 0.62].forEach(function (inclinacao) {
       var espada = new THREE.Group();
-      espada.position.set(LARG / 2 - 0.16, 2.62, 3.1);
+      espada.position.set(LARG / 2 - 0.16, 1.88, 5.6);
       espada.rotation.x = inclinacao;
       grupo.add(espada);
       caixa(espada, util.mat(0xb9c2cc, { roughness: 0.28, metalness: 0.85 }), 0.025, 1.15, 0.075, 0, 0.28, 0);
@@ -1049,7 +1059,7 @@ window.CENARIOS['taberna'] = {
     var lustre = new THREE.Group();
     lustre.position.set(0.2, ALT - 0.3, 0.6);
     grupo.add(lustre);
-    var rodaY = -1.15;
+    var rodaY = -2.85;
     torus(lustre, M.madeiraEscura, 1.12, 0.065, 0, rodaY, 0, Math.PI / 2);
     torus(lustre, M.ferro, 1.12, 0.02, 0, rodaY - 0.055, 0, Math.PI / 2);
     cil(lustre, M.viga, 0.14, 0.14, 0.16, 0, rodaY, 0, 12);
@@ -1065,17 +1075,17 @@ window.CENARIOS['taberna'] = {
     }
     for (var cor = 0; cor < 3; cor++) { // correntes até o teto
       var aC = cor * Math.PI * 2 / 3;
-      var corrente = cil(lustre, M.ferro, 0.014, 0.014, 1.45, Math.cos(aC) * 0.58, rodaY + 0.58, Math.sin(aC) * 0.58, 6);
-      corrente.rotation.z = Math.cos(aC) * 0.72;
-      corrente.rotation.x = -Math.sin(aC) * 0.72;
+      var corrente = cil(lustre, M.ferro, 0.014, 0.014, 3.05, Math.cos(aC) * 0.58, rodaY + 1.48, Math.sin(aC) * 0.58, 6);
+      corrente.rotation.z = Math.cos(aC) * 0.38;
+      corrente.rotation.x = -Math.sin(aC) * 0.38;
       corrente.castShadow = false;
     }
     pendurados.push({ grupo: lustre, fase: 0, amp: 0.012 });
 
     // ---------- Barris, caixas e sacos nos cantos ----------
-    barril(grupo, 7.7, 0, -5.9);
-    barril(grupo, 6.85, 0, -6.15);
-    barril(grupo, 7.3, 0.92, -6.0);
+    barril(grupo, -7.7, 0, -12.65);   // (antes no canto NE; foram p/ a adega)
+    barril(grupo, -6.85, 0, -12.8);
+    barril(grupo, -7.28, 0.92, -12.72);
     barril(grupo, -7.7, 0, -5.8);
     barril(grupo, -6.85, 0, -6.15);
     barril(grupo, 7.9, 0, 5.9);
@@ -1089,7 +1099,7 @@ window.CENARIOS['taberna'] = {
     caixaMadeira(grupo, -7.5, 0.85, 6.25, 0.62, -0.15);
     caixaMadeira(grupo, 5.9, 0, -6.2, 0.8, -0.1);
     caixaMadeira(grupo, -8.1, 0, -4.2, 0.75, 0.35);
-    saco(grupo, 5.1, -6.25);
+    saco(grupo, 7.85, -8.15); // na cozinha (antes ao lado da porta, travava a passagem)
     saco(grupo, 6.0, 6.35);
     saco(grupo, -6.6, 6.3);
     // garrafas e canecas sobre caixas
@@ -1164,9 +1174,9 @@ window.CENARIOS['taberna'] = {
     // pilares
     pilares.forEach(function (p) { colisores.push({ x: p[0], z: p[1], raio: 0.5 }); });
     // barris e caixas dos cantos
-    colisores.push({ x: 7.3, z: -6.0, raio: 1.15 });
+    colisores.push({ x: -7.28, z: -12.72, raio: 1.0 });
     colisores.push({ x: 5.9, z: -6.2, raio: 0.75 });
-    colisores.push({ x: 5.1, z: -6.25, raio: 0.55 });
+    colisores.push({ x: 7.85, z: -8.15, raio: 0.55 });
     colisores.push({ x: -7.3, z: -6.0, raio: 1.05 });
     colisores.push({ x: -8.1, z: -4.2, raio: 0.65 });
     colisores.push({ x: 7.45, z: 6.05, raio: 1.05 });
@@ -1175,16 +1185,767 @@ window.CENARIOS['taberna'] = {
     colisores.push({ x: -8.35, z: 5.35, raio: 0.7 });
     colisores.push({ x: -6.6, z: 6.3, raio: 0.55 });
 
+    colisores.forEach(function (c) { c.yMax = 1.6; }); // móveis do térreo não travam o mezanino
+
     var pontosInteresse = [
       { x: -2, z: -4.1, raio: 2.4, texto: 'Balcão — o taverneiro acena pra você' },
       { x: -6.6, z: LZ, raio: 2.4, texto: 'Lareira — o fogo crepita e espanta o frio da noite' },
       { x: 3.8, z: 2.8, raio: 2.3, texto: 'Mesa de dados — uma partida está em andamento' },
       { x: 7.2, z: JAN_Z, raio: 2.0, texto: 'Janela — a lua cheia ilumina os telhados da vila' },
-      { x: 4.6, z: -5.6, raio: 1.8, texto: 'Despensa — cheiro de presunto e ervas vem lá de dentro' }
+      { x: 4.6, z: -6.0, raio: 1.8, texto: 'Porta da cozinha — cheiro de pão e ensopado vem lá de dentro' }
     ];
 
+
+    // =====================================================================
+    // EXPANSÃO: mezanino + quartos (sul, y=3,1), cozinha e adega (norte,
+    // z de -13,5 a -7) e quintal cercado com estábulo (leste, x de 9 a
+    // 20,5). O salão original e os móveis ancorados dos NPCs não mudam;
+    // só o teto subiu (ALT 6,3) para caber o mezanino com pé-direito.
+    // =====================================================================
+    var MEZ = 3.1; // altura do piso do mezanino
+
+    // texturas novas (grama do quintal e telhas)
+    var texGrama = textura(512, 512, function (ctx, w, h) {
+      ctx.fillStyle = '#33482a';
+      ctx.fillRect(0, 0, w, h);
+      for (var i = 0; i < 2600; i++) {
+        ctx.fillStyle = 'rgba(' + (rnd() > 0.5 ? '86,120,58' : '38,58,30') + ',' + entre(0.15, 0.5).toFixed(2) + ')';
+        ctx.fillRect(rnd() * w, rnd() * h, entre(1.5, 4), entre(3, 9));
+      }
+      for (var d = 0; d < 26; d++) { // manchas de terra batida
+        ctx.fillStyle = 'rgba(96,74,48,' + entre(0.10, 0.30).toFixed(2) + ')';
+        ctx.beginPath();
+        ctx.ellipse(rnd() * w, rnd() * h, entre(18, 70), entre(10, 40), rnd() * 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }, 5, 11);
+    var texTelha = textura(384, 384, function (ctx, w, h) {
+      ctx.fillStyle = '#5e3226';
+      ctx.fillRect(0, 0, w, h);
+      var tons = ['#7a4430', '#8a4f36', '#6e3c2a', '#93573c'];
+      var linhaH = h / 7, telhaW = w / 6;
+      for (var l = 0; l < 7; l++) {
+        for (var c = -1; c < 7; c++) {
+          var x = c * telhaW + (l % 2) * telhaW / 2;
+          ctx.fillStyle = pegar(tons);
+          ctx.beginPath();
+          ctx.arc(x + telhaW / 2, l * linhaH + linhaH * 0.25, telhaW * 0.52, 0, Math.PI);
+          ctx.fillRect(x, l * linhaH, telhaW, linhaH * 0.3);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(30,14,8,0.55)';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(x + telhaW / 2, l * linhaH + linhaH * 0.25, telhaW * 0.52, 0, Math.PI);
+          ctx.stroke();
+        }
+      }
+    }, 6, 3);
+    var matGrama = matTex(texGrama, 0xb9c4a8, 1);
+    var matTelha = matTex(texTelha, 0xffffff, 0.95);
+    var matChaoPedra = matTex(texPedra, 0x9a8a76, 0.98);
+    var matChaoAdega = matTex(texPedra, 0x6e6050, 1);
+    var matPalha = util.mat(0xc9a856, { roughness: 1 });
+    var matAgua = new THREE.MeshStandardMaterial({
+      color: 0x2a4a66, roughness: 0.15, metalness: 0.1,
+      emissive: 0x16283c, emissiveIntensity: 0.5
+    });
+    var matVidroAceso = new THREE.MeshBasicMaterial({ color: 0xffc36a, transparent: true, opacity: 0.9 });
+
+    function planoChao(mat, w, d, x, y, z) {
+      var m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat);
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(x, y, z);
+      m.receiveShadow = true;
+      grupo.add(m);
+      return m;
+    }
+    function lanternaParede(x, y, z, ry) {
+      var g = new THREE.Group();
+      g.position.set(x, y, z);
+      g.rotation.y = ry || 0;
+      grupo.add(g);
+      caixa(g, M.ferro, 0.07, 0.3, 0.05, 0, 0, 0);
+      var braco = cil(g, M.ferro, 0.016, 0.016, 0.3, 0, 0.1, 0.15, 8);
+      braco.rotation.x = Math.PI / 2;
+      cil(g, M.ferro, 0.05, 0.14, 0.09, 0, 0.24, 0.3, 10);
+      cil(g, M.ferro, 0.13, 0.1, 0.04, 0, -0.14, 0.3, 10);
+      var vidro = cil(g, matVidroAceso, 0.09, 0.09, 0.24, 0, 0.04, 0.3, 10);
+      vidro.castShadow = false;
+      return g;
+    }
+
+    // ---------- Mezanino sul: piso, vigas, postes, corrimão ----------
+    caixa(grupo, M.madeira, 18, 0.18, 3.7, 0, MEZ - 0.09, 5.15);        // laje z 3,3..7
+    caixa(grupo, M.viga, 18, 0.34, 0.2, 0, MEZ - 0.2, 3.34);            // viga da borda
+    for (var jx = -8.25; jx <= 8.3; jx += 1.5) {                        // caibros sob a laje
+      caixa(grupo, M.madeiraEscura, 0.14, 0.16, 3.7, jx, MEZ - 0.26, 5.15);
+    }
+    [-6, 0, 6].forEach(function (px) {                                   // postes de apoio
+      caixa(grupo, M.pedra, 0.56, 0.42, 0.56, px, 0.21, 3.5);
+      caixa(grupo, M.viga, 0.3, MEZ - 0.42, 0.3, px, 0.42 + (MEZ - 0.42) / 2, 3.5);
+      caixa(grupo, M.madeiraEscura, 0.48, 0.18, 0.48, px, MEZ - 0.32, 3.5);
+      colisores.push({ x: px, z: 3.5, raio: 0.34, yMax: 1.6 });
+    });
+    // corrimão do corredor (abertura só onde a escada chega, x > 7,55)
+    caixa(grupo, M.madeira, 16.55, 0.09, 0.12, -0.725, MEZ + 0.98, 3.38);
+    caixa(grupo, M.madeiraEscura, 16.55, 0.06, 0.08, -0.725, MEZ + 0.52, 3.38);
+    for (var bx2 = -8.8; bx2 <= 7.45; bx2 += 0.58) {
+      cil(grupo, M.viga, 0.028, 0.034, 0.94, bx2, MEZ + 0.49, 3.38, 8);
+    }
+    [-8.85, -4.5, 0, 4.5, 7.5].forEach(function (px) {
+      caixa(grupo, M.viga, 0.13, 1.08, 0.13, px, MEZ + 0.54, 3.38);
+      esfera(grupo, M.madeiraClara, 0.075, px, MEZ + 1.12, 3.38);
+    });
+    for (var rc = -8.2; rc <= 7.3; rc += 1.55) {
+      colisores.push({ x: rc, z: 3.24, raio: 0.14, yMin: 2 });
+    }
+    // tapete comprido do corredor + lanternas na parede dos quartos
+    var tapeteCorr = new THREE.Mesh(new THREE.PlaneGeometry(15.5, 0.95),
+      new THREE.MeshStandardMaterial({ map: texTapete, roughness: 1 }));
+    tapeteCorr.rotation.x = -Math.PI / 2;
+    tapeteCorr.position.set(-0.4, MEZ + 0.015, 4.18);
+    tapeteCorr.receiveShadow = true;
+    grupo.add(tapeteCorr);
+    [-4.5, 0, 4.5].forEach(function (lx) { lanternaParede(lx, MEZ + 1.55, 4.88, Math.PI); });
+
+    // parede corredor/quartos (z=5) com 4 portas abertas + divisórias
+    var centrosQuartos = [-6.75, -2.25, 2.25, 6.75];
+    [[-9, -7.4], [-6.1, -2.9], [-1.6, 1.6], [2.9, 6.1], [7.4, 9]].forEach(function (seg) {
+      caixa(grupo, M.madeiraVertical, seg[1] - seg[0], ALT - MEZ, 0.18,
+        (seg[0] + seg[1]) / 2, MEZ + (ALT - MEZ) / 2, 5.0);
+    });
+    centrosQuartos.forEach(function (cx) {
+      caixa(grupo, M.madeiraVertical, 1.3, ALT - MEZ - 2.25, 0.18,
+        cx, MEZ + 2.25 + (ALT - MEZ - 2.25) / 2, 5.0);                  // lintel da porta
+      caixa(grupo, M.viga, 1.44, 0.14, 0.24, cx, MEZ + 2.28, 5.0);
+      caixa(grupo, M.viga, 0.12, 2.25, 0.24, cx - 0.68, MEZ + 1.12, 5.0);
+      caixa(grupo, M.viga, 0.12, 2.25, 0.24, cx + 0.68, MEZ + 1.12, 5.0);
+      var folha = caixa(grupo, M.madeiraEscura, 1.16, 2.14, 0.06, cx + 0.95, MEZ + 1.07, 5.42, -1.05);
+      esfera(grupo, M.latao, 0.04, cx + 0.55, MEZ + 1.05, 5.62);
+      var placaQ = util.placa('Quarto ' + (centrosQuartos.indexOf(cx) + 1), {
+        largura: 0.85, altura: 0.3, fundo: '#3d2415', corTexto: '#f3d9a4'
+      });
+      placaQ.position.set(cx, MEZ + 2.62, 4.86);
+      grupo.add(placaQ);
+    });
+    [-4.5, 0, 4.5].forEach(function (dx) {
+      caixa(grupo, M.madeiraVertical, 0.18, ALT - MEZ, 2.0, dx, MEZ + (ALT - MEZ) / 2, 6.0);
+    });
+
+    // quartos enteráveis: cama, mesa com vela, baú, tapete, banquinho
+    var coresCobertor = [0x7a2026, 0x2e4a6e, 0x44582e, 0x6e3a5e];
+    centrosQuartos.forEach(function (cx, idx) {
+      var cor = util.mat(coresCobertor[idx], { roughness: 1 });
+      caixa(grupo, M.madeiraEscura, 2.05, 0.3, 1.08, cx - 1.0, MEZ + 0.22, 6.36);   // estrado
+      caixa(grupo, M.madeiraEscura, 0.1, 0.95, 1.08, cx - 2.02, MEZ + 0.55, 6.36);  // cabeceira
+      caixa(grupo, M.tecidoBege, 1.92, 0.18, 0.98, cx - 0.98, MEZ + 0.46, 6.36);    // colchão
+      caixa(grupo, cor, 1.3, 0.1, 1.0, cx - 0.68, MEZ + 0.57, 6.36);                // cobertor
+      caixa(grupo, M.papel, 0.46, 0.14, 0.62, cx - 1.72, MEZ + 0.6, 6.36);          // travesseiro
+      caixa(grupo, M.madeira, 0.72, 0.07, 0.52, cx + 1.5, MEZ + 0.74, 6.48);        // mesinha
+      [[-0.3, -0.2], [0.3, -0.2], [-0.3, 0.2], [0.3, 0.2]].forEach(function (p) {
+        cil(grupo, M.viga, 0.028, 0.032, 0.72, cx + 1.5 + p[0], MEZ + 0.36, 6.48 + p[1], 8);
+      });
+      vela(grupo, cx + 1.32, MEZ + 0.78, 6.42, 0.14);
+      caneca(grupo, cx + 1.68, MEZ + 0.78, 6.58);
+      caixa(grupo, util.mat(0x5e2a2e, { roughness: 0.8 }), 0.24, 0.055, 0.17, cx + 1.52, MEZ + 0.81, 6.3, 0.4);
+      caixaMadeira(grupo, cx + 1.45, MEZ, 5.62, 0.62, 0.15);                        // baú
+      var tapQ = new THREE.Mesh(new THREE.PlaneGeometry(2.5, 1.05),
+        new THREE.MeshStandardMaterial({ map: texTapete, roughness: 1 }));
+      tapQ.rotation.x = -Math.PI / 2;
+      tapQ.position.set(cx - 0.3, MEZ + 0.015, 5.78);
+      tapQ.receiveShadow = true;
+      grupo.add(tapQ);
+      var bancoQ = banquinho(grupo, cx + 0.75, 5.85, rnd() * 3);
+      bancoQ.position.y = MEZ;
+      // tapeçaria na parede sul (quartos do meio não têm janela)
+      caixa(grupo, cor, 1.15, 1.5, 0.05, cx + 0.4, MEZ + 1.75, 6.93);
+      caixa(grupo, M.latao, 1.25, 0.05, 0.07, cx + 0.4, MEZ + 2.52, 6.93);
+      colisores.push({ x: cx - 1.0, z: 6.36, raio: 0.52, yMin: 2 });
+      colisores.push({ x: cx + 1.5, z: 6.48, raio: 0.42, yMin: 2 });
+      colisores.push({ x: cx + 1.45, z: 5.62, raio: 0.4, yMin: 2 });
+    });
+    // janelinha do quarto oeste (a do leste já existia, subiu para o quarto)
+    var vidroOeste = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.3),
+      new THREE.MeshBasicMaterial({ map: texJanela }));
+    vidroOeste.position.set(-6.6, MEZ + 1.65, PROF / 2 - 0.03);
+    vidroOeste.rotation.y = Math.PI;
+    grupo.add(vidroOeste);
+    caixa(grupo, M.viga, 1.34, 0.13, 0.12, -6.6, MEZ + 2.37, PROF / 2 - 0.06);
+    caixa(grupo, M.viga, 1.34, 0.13, 0.12, -6.6, MEZ + 0.93, PROF / 2 - 0.06);
+    caixa(grupo, M.viga, 0.13, 1.56, 0.12, -7.26, MEZ + 1.65, PROF / 2 - 0.06);
+    caixa(grupo, M.viga, 0.13, 1.56, 0.12, -5.94, MEZ + 1.65, PROF / 2 - 0.06);
+
+    // ---------- Escada leste: degraus sólidos + corrimão ----------
+    var ESC_X1 = 7.55, ESC_Z0 = -2.9, ESC_Z1 = 3.3, N_DEG = 14;
+    for (var dg = 0; dg < N_DEG; dg++) {
+      var topoDeg = (dg + 1) * MEZ / N_DEG;
+      var zDeg = ESC_Z0 + (dg + 0.5) * (ESC_Z1 - ESC_Z0) / N_DEG;
+      caixa(grupo, dg % 2 ? M.madeira : M.madeiraEscura, 1.42, topoDeg, 0.47,
+        ESC_X1 + 0.71, topoDeg / 2, zDeg);
+    }
+    caixa(grupo, M.viga, 0.16, 1.25, 0.16, ESC_X1 + 0.02, 0.62, ESC_Z0 - 0.05); // pilar do arranque
+    esfera(grupo, M.madeiraClara, 0.1, ESC_X1 + 0.02, 1.32, ESC_Z0 - 0.05);
+    var lanternaEsc = cil(grupo, matVidroAceso, 0.085, 0.085, 0.22, ESC_X1 + 0.02, 1.52, ESC_Z0 - 0.05, 10);
+    lanternaEsc.castShadow = false;
+    cil(grupo, M.ferro, 0.04, 0.13, 0.08, ESC_X1 + 0.02, 1.67, ESC_Z0 - 0.05, 10);
+    [-2.2, -0.7, 0.8, 2.3].forEach(function (pz) {
+      var hBase = MEZ * (pz - ESC_Z0) / (ESC_Z1 - ESC_Z0);
+      cil(grupo, M.viga, 0.035, 0.04, 0.95, ESC_X1 + 0.03, hBase + 0.47, pz, 8);
+      colisores.push({ x: ESC_X1 - 0.13, z: pz, raio: 0.16 });
+    });
+    var compCorrimao = Math.hypot(ESC_Z1 - ESC_Z0, MEZ);
+    [0.98, 0.55].forEach(function (hCorr) {
+      var corr = cil(grupo, M.madeira, 0.04, 0.04, compCorrimao + 0.3,
+        ESC_X1 + 0.03, MEZ / 2 + hCorr, (ESC_Z0 + ESC_Z1) / 2, 10);
+      corr.rotation.x = Math.atan2(ESC_Z1 - ESC_Z0, MEZ);
+    });
+    // caixas e saco guardados ao pé da escada (lado do salão)
+    caixaMadeira(grupo, 6.9, 0, 0.9, 0.72, 0.2);
+    saco(grupo, 6.15, 1.8);
+    colisores.push({ x: 6.9, z: 0.9, raio: 0.55, yMax: 1.6 });
+    colisores.push({ x: 6.15, z: 1.8, raio: 0.5, yMax: 1.6 });
+
+    // enfeites da parede alta do salão: janela redonda + estandartes
+    torus(grupo, M.viga, 0.72, 0.09, -2, 5.35, -6.92);
+    var vidroRedondo = new THREE.Mesh(new THREE.CircleGeometry(0.7, 24),
+      new THREE.MeshBasicMaterial({ map: texJanela }));
+    vidroRedondo.position.set(-2, 5.35, -6.95);
+    grupo.add(vidroRedondo);
+    [-5.6, 1.6].forEach(function (ex2) {
+      var estandarte = new THREE.Group();
+      estandarte.position.set(ex2, 6.05, -6.82);
+      grupo.add(estandarte);
+      cil(estandarte, M.latao, 0.025, 0.025, 1.5, 0, 0, 0, 8).rotation.z = Math.PI / 2;
+      caixa(estandarte, M.tecidoVermelho, 1.15, 2.1, 0.05, 0, -1.12, 0);
+      caixa(estandarte, M.latao, 1.15, 0.12, 0.06, 0, -2.12, 0);
+      esfera(estandarte, M.latao, 0.3, 0, -1.05, 0.05, 1, 1, 0.25);
+      pendurados.push({ grupo: estandarte, fase: rnd() * 10, amp: 0.018 });
+    });
+
+    // ---------- Cozinha (leste) e adega (oeste), atrás da parede norte ----------
+    planoChao(matChaoPedra, 9, 6.2, 4.5, 0.012, -10.4);       // piso cozinha
+    planoChao(matChaoAdega, 9, 6.2, -4.5, 0.012, -10.4);      // piso adega
+    [4.5, -4.5].forEach(function (cx2) {                       // tetos baixos + vigas
+      var tetoC = new THREE.Mesh(new THREE.PlaneGeometry(9, 6.2), M.teto);
+      tetoC.rotation.x = Math.PI / 2;
+      tetoC.position.set(cx2, 3.6, -10.4);
+      tetoC.castShadow = true;
+      grupo.add(tetoC);
+    });
+    for (var vz2 = -12.8; vz2 <= -7.9; vz2 += 1.65) {
+      caixa(grupo, M.viga, 18, 0.22, 0.26, 0, 3.46, vz2);
+    }
+    caixa(grupo, M.paredeLonga, 18.6, 3.6, 0.3, 0, 1.8, -13.65);            // parede norte
+    caixa(grupo, M.paredeCurta, 6.5, 3.6, 0.3, -9.15, 1.8, -10.4, Math.PI / 2); // oeste
+    caixa(grupo, M.paredeCurta, 2.9, 3.6, 0.3, 9.15, 1.8, -12.05, Math.PI / 2); // leste, trecho norte
+    caixa(grupo, M.paredeCurta, 2.4, 3.6, 0.3, 9.15, 1.8, -8.2, Math.PI / 2);   // leste, trecho sul
+    caixa(grupo, M.paredeCurta, 1.2, 1.2, 0.3, 9.15, 3.0, -10.0, Math.PI / 2);  // lintel porta quintal
+    caixa(grupo, M.madeiraVertical, 0.3, 3.6, 4.4, 0, 1.8, -11.3);          // divisória adega/cozinha
+    caixa(grupo, M.madeiraVertical, 0.3, 3.6, 0.6, 0, 1.8, -7.6);
+    caixa(grupo, M.madeiraVertical, 0.3, 1.25, 1.2, 0, 2.98, -8.5);         // lintel porta adega
+    // telhado externo sobre cozinha/adega (visto do quintal)
+    var telhadoCoz = caixa(grupo, matTelha, 19.2, 0.14, 7.4, 0, 4.15, -10.4);
+    telhadoCoz.rotation.x = 0.13;
+    telhadoCoz.castShadow = false;
+    // telhado do salão (duas águas, visto do quintal)
+    [-1, 1].forEach(function (lado) {
+      var agua = caixa(grupo, matTelha, 10.4, 0.14, 15.4, lado * 4.85, 7.15, 0);
+      agua.rotation.z = -lado * 0.185;
+      agua.castShadow = false;
+    });
+    caixa(grupo, M.viga, 0.3, 0.24, 15.4, 0, 8.12, 0);
+    // folhas de porta abertas + soleiras de pedra
+    caixa(grupo, M.madeiraEscura, 1.02, 2.3, 0.07, 5.62, 1.15, -7.62, 0.55);   // salão->cozinha
+    caixa(grupo, M.pedra, 1.3, 0.07, 0.7, 4.6, 0.035, -7.15);
+    var folhaQuintal = caixa(grupo, M.madeiraEscura, 0.07, 2.3, 1.1, 8.78, 1.15, -9.28, 0.5);
+    caixa(grupo, M.pedra, 0.7, 0.07, 1.4, 9.15, 0.035, -10.0);
+    caixa(grupo, M.madeiraEscura, 0.07, 2.25, 1.1, -0.5, 1.12, -9.42, -0.45);  // cozinha->adega
+    caixa(grupo, M.pedra, 0.7, 0.07, 1.4, 0, 0.035, -8.5);
+    caixa(grupo, M.pedra, 0.7, 0.07, 1.4, 9.15, 0.035, -5.6);                  // salão->quintal
+    var folhaSalao = caixa(grupo, M.madeiraEscura, 0.07, 2.3, 1.12, 8.8, 1.15, -4.78, -0.55);
+    esfera(grupo, M.ferro, 0.045, 8.62, 1.15, -5.15);
+
+    // --- fogão de pedra aceso (parede norte da cozinha) ---
+    caixa(grupo, M.pedra, 2.3, 1.05, 1.05, 6.6, 0.53, -12.88);
+    caixa(grupo, M.pedra, 2.5, 0.1, 1.2, 6.6, 1.1, -12.85);
+    caixa(grupo, M.carvao, 0.95, 0.62, 0.1, 6.6, 0.42, -12.33).castShadow = false;
+    caixa(grupo, M.pedra, 0.85, 2.5, 0.85, 6.6, 2.35, -13.15);              // chaminé
+    for (var cf = 0; cf < 3; cf++) {
+      var fExt = new THREE.Mesh(geoChama, matChamaExterna);
+      fExt.position.set(6.35 + cf * 0.25, 0.62, -12.36);
+      fExt.scale.set(0.15, 0.55, 0.15);
+      grupo.add(fExt);
+      var fInt = new THREE.Mesh(geoChama, matChamaInterna);
+      fInt.position.set(6.35 + cf * 0.25, 0.5, -12.36);
+      fInt.scale.set(0.085, 0.36, 0.085);
+      grupo.add(fInt);
+      chamasLareira.push({
+        externa: fExt, interna: fInt, fase: rnd() * 20,
+        alt: 0.55, baseY: 0.35, yExt: 0.62, yInt: 0.5
+      });
+    }
+    for (var br2 = 0; br2 < 7; br2++) {
+      esfera(grupo, matBrasa, entre(0.03, 0.055), entre(6.3, 6.9), 0.16, -12.36, 1, 0.6, 1).castShadow = false;
+    }
+    [[5.95, 0.3], [7.25, 0.24]].forEach(function (p) {                      // panelas no fogão
+      cil(grupo, M.ferro, p[1], p[1] * 0.88, 0.34, p[0], 1.32, -12.85, 14);
+      cil(grupo, M.madeiraEscura, p[1] * 0.92, p[1] * 0.92, 0.05, p[0], 1.52, -12.85, 14);
+      esfera(grupo, M.viga, 0.045, p[0], 1.58, -12.85);
+    });
+    var frigideira = cil(grupo, M.ferro, 0.2, 0.17, 0.05, 6.6, 1.18, -12.6, 14);
+    caixa(grupo, M.ferro, 0.34, 0.03, 0.06, 6.95, 1.19, -12.42, 0.6);
+    esfera(grupo, M.pao, 0.11, 6.6, 1.25, -12.6, 1.3, 0.55, 0.9);           // pão assando
+    for (var pn = 0; pn < 4; pn++) {                                        // panelas penduradas
+      var px3 = 4.6 + pn * 0.55;
+      cil(grupo, M.couro, 0.008, 0.008, 0.34, px3, 2.5, -13.42, 6).castShadow = false;
+      cil(grupo, pn % 2 ? M.latao : M.ferro, 0.17, 0.14, 0.2, px3, 2.22, -13.42, 12);
+    }
+    for (var ln = 0; ln < 6; ln++) {                                        // lenha do fogão
+      var troncoF = cil(grupo, M.couro, 0.075, 0.085, 0.85, 5.05 + (ln % 3) * 0.17, 0.1 + Math.floor(ln / 3) * 0.16, -13.0, 9);
+      troncoF.rotation.x = Math.PI / 2;
+    }
+    colisores.push({ x: 6.0, z: -12.85, raio: 0.62, yMax: 1.6 });
+    colisores.push({ x: 7.2, z: -12.85, raio: 0.62, yMax: 1.6 });
+
+    // --- mesa de preparo no centro da cozinha ---
+    caixa(grupo, M.madeira, 3.1, 0.09, 1.15, 3.6, 0.92, -10.6);
+    caixa(grupo, M.madeiraEscura, 2.9, 0.06, 0.95, 3.6, 0.3, -10.6);
+    [[2.2, -11.05], [5.0, -11.05], [2.2, -10.15], [5.0, -10.15]].forEach(function (p) {
+      caixa(grupo, M.viga, 0.12, 0.9, 0.12, p[0], 0.45, p[1]);
+    });
+    caixa(grupo, M.madeiraClara, 0.75, 0.04, 0.5, 3.0, 0.99, -10.55, 0.15); // tábua de corte
+    esfera(grupo, M.pao, 0.14, 2.85, 1.06, -10.6, 1.4, 0.62, 0.95);
+    caixa(grupo, util.mat(0xb9c2cc, { roughness: 0.3, metalness: 0.8 }), 0.3, 0.015, 0.06, 3.35, 1.0, -10.4, 0.5);
+    var queijoCoz = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.1, 12, 1, false, 0, 1.2), M.queijo);
+    queijoCoz.position.set(4.15, 1.02, -10.85);
+    queijoCoz.castShadow = true;
+    grupo.add(queijoCoz);
+    [[4.55, -10.35, 0xd8642a], [4.72, -10.5, 0x7a9a34], [4.45, -10.7, 0xa8281e], [2.45, -10.9, 0xe8b84e]].forEach(function (v) {
+      esfera(grupo, util.mat(v[2], { roughness: 0.6 }), 0.065, v[0], 1.0, v[1]);
+    });
+    cil(grupo, M.ceramica, 0.17, 0.12, 0.12, 3.75, 1.03, -10.35, 14);       // tigela
+    var rolo = cil(grupo, M.madeiraClara, 0.045, 0.045, 0.55, 4.9, 1.01, -10.85, 10);
+    rolo.rotation.z = Math.PI / 2;
+    garrafa(grupo, 2.35, 0.97, -10.3);
+    caneca(grupo, 5.0, 0.97, -10.25);
+    vela(grupo, 3.6, 0.97, -11.0, 0.13);
+    saco(grupo, 1.85, -11.35);
+    caixaMadeira(grupo, 5.55, 0, -10.15, 0.66, -0.2);
+    colisores.push({ x: 2.7, z: -10.6, raio: 0.78, yMax: 1.6 });
+    colisores.push({ x: 4.5, z: -10.6, raio: 0.78, yMax: 1.6 });
+    colisores.push({ x: 5.55, z: -10.15, raio: 0.52, yMax: 1.6 });
+
+    // --- despensa: prateleiras na parede leste + bancada sul ---
+    [1.0, 1.58, 2.16].forEach(function (py) {
+      caixa(grupo, M.madeiraEscura, 0.46, 0.06, 2.5, 8.72, py, -11.85);
+      var zz = -12.95;
+      while (zz < -10.85) {
+        if (rnd() > 0.45) garrafa(grupo, 8.72, py + 0.03, zz);
+        else cil(grupo, M.ceramica, 0.09, 0.1, 0.24, 8.72, py + 0.15, zz, 10);
+        zz += entre(0.26, 0.42);
+      }
+    });
+    saco(grupo, 8.45, -12.85);
+    caixaMadeira(grupo, 8.35, 0, -11.15, 0.7, 0.1);
+    colisores.push({ x: 8.5, z: -11.9, raio: 0.68, yMax: 1.6 });
+    caixa(grupo, M.madeiraEscura, 2.7, 0.88, 0.8, 1.75, 0.44, -7.85);       // bancada
+    caixa(grupo, M.madeira, 2.85, 0.07, 0.92, 1.75, 0.92, -7.85);
+    for (var pr = 0; pr < 5; pr++) {
+      cil(grupo, M.ceramica, 0.13, 0.1, 0.03, 0.85 + pr * 0.42, 0.97, -7.85, 12);
+    }
+    barril(grupo, 1.15, 0, -12.75);                                          // barril de água
+    cil(grupo, matAgua, 0.27, 0.27, 0.03, 1.15, 0.9, -12.75, 16).castShadow = false;
+    cil(grupo, M.madeira, 0.16, 0.13, 0.26, 1.75, 0.13, -12.55, 12);         // balde
+    colisores.push({ x: 1.75, z: -7.85, raio: 0.85, yMax: 1.6 });
+    colisores.push({ x: 1.15, z: -12.75, raio: 0.55, yMax: 1.6 });
+    // ervas e alho pendurados + lanterna central da cozinha
+    for (var ev2 = 0; ev2 < 5; ev2++) {
+      var ex3 = 1.4 + ev2 * 0.5;
+      cil(grupo, M.couro, 0.008, 0.008, 0.3, ex3, 2.72, -13.4, 6).castShadow = false;
+      var molho2 = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.4, 9), M.folha);
+      molho2.position.set(ex3, 2.38, -13.4);
+      molho2.rotation.x = Math.PI;
+      molho2.castShadow = true;
+      grupo.add(molho2);
+    }
+    cil(grupo, M.ferro, 0.012, 0.012, 0.75, 4.5, 3.22, -10.4, 6).castShadow = false;
+    cil(grupo, M.ferro, 0.05, 0.16, 0.1, 4.5, 2.9, -10.4, 10);
+    cil(grupo, matVidroAceso, 0.105, 0.105, 0.26, 4.5, 2.72, -10.4, 10).castShadow = false;
+    var luzCozinha = new THREE.PointLight(0xffa64e, 13, 11, 1.9);
+    luzCozinha.position.set(4.5, 2.65, -10.4);
+    grupo.add(luzCozinha);
+    luzesTremulantes.push({ luz: luzCozinha, base: 13, amp: 0.09, vel: 6.5 });
+
+    // --- adega: barris, garrafeira, queijos, mesa de prova ---
+    barril(grupo, -5.85, 0, -12.8);
+    barril(grupo, -4.95, 0, -12.85);
+    barril(grupo, -4.05, 0, -12.8);
+    barril(grupo, -5.4, 0.92, -12.82);
+    barril(grupo, -2.6, 0.4, -12.9, true);
+    barril(grupo, -8.35, 0, -7.95);
+    colisores.push({ x: -6.8, z: -12.65, raio: 1.0, yMax: 1.6 });
+    colisores.push({ x: -4.6, z: -12.8, raio: 0.95, yMax: 1.6 });
+    colisores.push({ x: -2.6, z: -12.9, raio: 0.65, yMax: 1.6 });
+    colisores.push({ x: -8.35, z: -7.95, raio: 0.58, yMax: 1.6 });
+    [0.55, 1.25, 1.95].forEach(function (py) {                               // garrafeira oeste
+      caixa(grupo, M.madeiraEscura, 0.44, 0.06, 3.4, -8.74, py, -10.1);
+      var zz2 = -11.65;
+      while (zz2 < -8.6) {
+        garrafa(grupo, -8.74, py + 0.03, zz2);
+        zz2 += entre(0.24, 0.38);
+      }
+    });
+    caixa(grupo, M.viga, 0.5, 2.3, 0.1, -8.74, 1.15, -11.85);
+    caixa(grupo, M.viga, 0.5, 2.3, 0.1, -8.74, 1.15, -8.35);
+    colisores.push({ x: -8.55, z: -10.1, raio: 0.72, yMax: 1.6 });
+    [1.05, 1.7].forEach(function (py) {                                     // prateleira de queijos
+      caixa(grupo, M.madeiraEscura, 3.2, 0.06, 0.46, -5.6, py, -7.68);
+      for (var qj = 0; qj < 4; qj++) {
+        var roda = cil(grupo, M.queijo, 0.3, 0.3, 0.17, -6.85 + qj * 0.82, py + 0.33, -7.68, 16);
+        roda.rotation.x = Math.PI / 2;
+      }
+    });
+    caixaMadeira(grupo, -6.3, 0, -8.75, 0.8, 0.15);
+    caixaMadeira(grupo, -6.2, 0.8, -8.8, 0.58, -0.1);
+    saco(grupo, -5.35, -8.7);
+    colisores.push({ x: -6.1, z: -8.75, raio: 0.78, yMax: 1.6 });
+    cil(grupo, M.madeira, 0.78, 0.78, 0.07, -3.2, 0.8, -10.8, 20);          // mesa de prova
+    cil(grupo, M.madeiraEscura, 0.11, 0.15, 0.76, -3.2, 0.4, -10.8, 12);
+    garrafa(grupo, -3.45, 0.84, -10.95);
+    garrafa(grupo, -2.95, 0.84, -10.6);
+    caneca(grupo, -3.05, 0.84, -11.05);
+    vela(grupo, -3.2, 0.84, -10.8, 0.16);
+    banquinho(grupo, -4.15, -10.5, 0.6);
+    banquinho(grupo, -2.3, -11.15, 2.4);
+    colisores.push({ x: -3.2, z: -10.8, raio: 0.95, yMax: 1.6 });
+    lanternaParede(-0.32, 2.35, -11.6, -Math.PI / 2);                       // só emissivo (sem luz nova)
+    var teia = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1),
+      new THREE.MeshBasicMaterial({ color: 0xd8d8e0, transparent: true, opacity: 0.13, side: THREE.DoubleSide }));
+    teia.position.set(-8.55, 3.05, -13.1);
+    teia.rotation.y = 0.7;
+    grupo.add(teia);
+
+    // ---------- Quintal cercado (leste) ----------
+    planoChao(matGrama, 11.5, 23.5, 14.75, 0.008, -1.75);
+    planoChao(matChaoAdega, 6.2, 5.2, 17.5, 0.02, -11.0);                   // chão de terra do estábulo
+    // caminho de pedras: porta do salão -> poço -> estábulo
+    for (var cp = 0; cp < 9; cp++) {
+      var pedraC = cil(grupo, M.pedra, entre(0.34, 0.46), entre(0.4, 0.52), 0.07,
+        9.9 + cp * 0.85, 0.035, -5.6 + Math.sin(cp * 1.3) * 0.35, 9);
+      pedraC.castShadow = false;
+    }
+    for (var cp2 = 0; cp2 < 7; cp2++) {
+      var pedraC2 = cil(grupo, M.pedra, entre(0.32, 0.44), entre(0.38, 0.5), 0.07,
+        13.4 + cp2 * 0.55, 0.035, -4.6 - cp2 * 0.62, 9);
+      pedraC2.castShadow = false;
+    }
+    function cerca(x1, z1, x2, z2) {
+      var comp = Math.hypot(x2 - x1, z2 - z1);
+      var ang = -Math.atan2(z2 - z1, x2 - x1);
+      var nPostes = Math.max(2, Math.round(comp / 2.3) + 1);
+      for (var i = 0; i < nPostes; i++) {
+        var t = i / (nPostes - 1);
+        caixa(grupo, M.viga, 0.15, 1.3, 0.15, x1 + (x2 - x1) * t, 0.65, z1 + (z2 - z1) * t, rnd() * 0.06);
+      }
+      [0.55, 1.02].forEach(function (hy) {
+        caixa(grupo, M.madeiraEscura, comp, 0.13, 0.05, (x1 + x2) / 2, hy, (z1 + z2) / 2, ang);
+      });
+    }
+    cerca(20.5, -13.5, 20.5, 10);        // leste
+    cerca(9, 10, 20.5, 10);              // sul
+    cerca(9, -13.5, 20.5, -13.5);        // norte
+    cerca(9, 7, 9, 10);                  // oeste, trecho sul do salão (com portão)
+    caixa(grupo, M.madeira, 0.08, 1.05, 1.5, 9.02, 0.55, 8.5);       // portão fechado
+    var diagPortao = caixa(grupo, M.viga, 0.06, 0.12, 1.65, 9.08, 0.55, 8.5);
+    diagPortao.rotation.x = 0.6;
+    // janelas acesas na parede leste do salão (quartos/corredor) e da cozinha
+    [[1.8, 4.85], [5.6, 4.85], [-12.0, 2.25]].forEach(function (j) {
+      var vidroExt = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 1.15), matVidroAceso);
+      vidroExt.position.set(9.32, j[1], j[0]);
+      vidroExt.rotation.y = Math.PI / 2;
+      grupo.add(vidroExt);
+      caixa(grupo, M.viga, 0.1, 1.32, 0.13, 9.3, j[1], j[0] - 0.56);
+      caixa(grupo, M.viga, 0.1, 1.32, 0.13, 9.3, j[1], j[0] + 0.56);
+      caixa(grupo, M.viga, 0.1, 0.13, 1.25, 9.3, j[1] + 0.64, j[0]);
+      caixa(grupo, M.viga, 0.1, 0.13, 1.25, 9.3, j[1] - 0.64, j[0]);
+    });
+    lanternaParede(9.32, 2.5, -6.55, Math.PI / 2);               // lanterna da porta do quintal
+    lanternaParede(9.32, 2.5, -8.85, Math.PI / 2);               // lanterna da porta da cozinha
+
+    // --- estábulo (canto nordeste do quintal) ---
+    caixa(grupo, M.madeiraVertical, 6.2, 2.7, 0.12, 17.5, 1.35, -13.38);   // fundo
+    caixa(grupo, M.madeiraVertical, 0.12, 2.7, 5.0, 20.38, 1.35, -11.0);   // lateral leste
+    caixa(grupo, M.madeiraVertical, 0.12, 2.7, 3.2, 14.55, 1.35, -11.9);   // divisória oeste
+    [14.7, 17.6, 20.3].forEach(function (px) {
+      caixa(grupo, M.viga, 0.18, 3.0, 0.18, px, 1.5, -8.6);
+      colisores.push({ x: px, z: -8.6, raio: 0.3, yMax: 1.6 });
+    });
+    caixa(grupo, M.viga, 6.2, 0.2, 0.2, 17.5, 3.02, -8.6);
+    var telhadoEst = caixa(grupo, matTelha, 6.8, 0.13, 5.9, 17.5, 3.42, -11.05);
+    telhadoEst.rotation.x = -0.15;
+    telhadoEst.castShadow = false;
+    var placaEst = util.placa('Estábulo', {
+      largura: 1.5, altura: 0.42, fundo: '#3d2415', corTexto: '#f3d9a4', icone: '🐴'
+    });
+    placaEst.position.set(17.6, 2.68, -8.48);
+    grupo.add(placaEst);
+    [[15.6, -12.6], [19.35, -12.7]].forEach(function (p) {                  // fardos de feno
+      var fardo = cil(grupo, matPalha, 0.55, 0.55, 0.9, p[0], 0.55, p[1], 14);
+      fardo.rotation.z = Math.PI / 2;
+      torus(grupo, M.couro, 0.56, 0.02, p[0], 0.55, p[1], 0, Math.PI / 2);
+      colisores.push({ x: p[0], z: p[1], raio: 0.7, yMax: 1.6 });
+    });
+    caixa(grupo, M.madeiraEscura, 1.9, 0.45, 0.58, 16.1, 0.28, -9.55);      // cocho
+    planoChao(matAgua, 1.7, 0.42, 16.1, 0.48, -9.55);
+    colisores.push({ x: 16.1, z: -9.55, raio: 0.72, yMax: 1.6 });
+    caixa(grupo, M.viga, 0.12, 1.1, 0.12, 19.7, 0.55, -9.3);                // suporte de sela
+    caixa(grupo, M.couro, 0.62, 0.18, 0.5, 19.7, 1.18, -9.3);
+    cil(grupo, M.madeira, 0.17, 0.14, 0.3, 15.15, 0.15, -9.2, 12);          // balde
+    lanternaParede(20.3, 2.3, -10.2, -Math.PI / 2);
+
+    // --- cavalo (primitivas; cabeça, orelhas e cauda animadas) ---
+    var cavalo = new THREE.Group();
+    cavalo.position.set(17.75, 0, -11.35);
+    cavalo.rotation.y = 2.72; // de frente para a saída do estábulo, meio de lado
+    grupo.add(cavalo);
+    var matCavalo = util.mat(0x6e4526, { roughness: 0.85 });
+    var matCrina = util.mat(0x2e1c10, { roughness: 1 });
+    esfera(cavalo, matCavalo, 0.62, 0, 1.38, 0, 0.8, 0.84, 1.58);           // corpo
+    esfera(cavalo, matCavalo, 0.46, 0, 1.42, 0.78, 0.88, 0.95, 0.95);       // peito
+    esfera(cavalo, matCavalo, 0.48, 0, 1.44, -0.78, 0.9, 0.96, 0.95);       // garupa
+    [[-0.3, 0.66], [0.3, 0.66], [-0.3, -0.68], [0.3, -0.68]].forEach(function (p) {
+      cil(cavalo, matCavalo, 0.1, 0.075, 1.18, p[0], 0.6, p[1], 10);
+      caixa(cavalo, M.carvao, 0.17, 0.1, 0.2, p[0], 0.05, p[1] + 0.02);     // casco
+    });
+    caixa(cavalo, M.tecidoVermelho, 0.98, 0.09, 1.0, 0, 1.86, -0.05);       // manta
+    caixa(cavalo, M.couro, 0.66, 0.16, 0.72, 0, 1.97, -0.05);               // sela
+    torus(cavalo, M.couro, 0.52, 0.035, 0, 1.36, -0.05, 0, 0).rotation.y = 0;
+    var pescoco = new THREE.Group();
+    pescoco.position.set(0, 1.62, 0.92);
+    pescoco.rotation.x = -0.72;
+    cavalo.add(pescoco);
+    cil(pescoco, matCavalo, 0.21, 0.3, 1.0, 0, 0.42, 0, 12);
+    caixa(pescoco, matCrina, 0.1, 1.05, 0.3, 0, 0.45, -0.27);               // crina
+    var cabecaCavalo = new THREE.Group();
+    cabecaCavalo.position.set(0, 0.95, 0.1);
+    cabecaCavalo.rotation.x = 0.62;
+    pescoco.add(cabecaCavalo);
+    caixa(cabecaCavalo, matCavalo, 0.36, 0.44, 0.62, 0, 0, 0.12);
+    caixa(cabecaCavalo, util.mat(0x8a5f3a, { roughness: 0.85 }), 0.27, 0.3, 0.42, 0, -0.1, 0.55); // focinho
+    esfera(cabecaCavalo, M.carvao, 0.04, -0.08, -0.14, 0.75);
+    esfera(cabecaCavalo, M.carvao, 0.04, 0.08, -0.14, 0.75);
+    esfera(cabecaCavalo, M.carvao, 0.045, -0.19, 0.1, 0.3);                 // olhos
+    esfera(cabecaCavalo, M.carvao, 0.045, 0.19, 0.1, 0.3);
+    caixa(cabecaCavalo, M.papel, 0.13, 0.3, 0.05, 0, 0.08, 0.44);           // estrela na testa
+    var orelhasCavalo = [];
+    [-0.13, 0.13].forEach(function (ex4) {
+      var orelha = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.26, 8), matCavalo);
+      orelha.position.set(ex4, 0.34, -0.08);
+      orelha.rotation.z = ex4 < 0 ? 0.25 : -0.25;
+      orelha.castShadow = true;
+      cabecaCavalo.add(orelha);
+      orelhasCavalo.push(orelha);
+    });
+    caixa(cabecaCavalo, matCrina, 0.2, 0.34, 0.12, 0, 0.3, 0.02);           // topete
+    var caudaCavalo = new THREE.Group();
+    caudaCavalo.position.set(0, 1.72, -1.18);
+    cavalo.add(caudaCavalo);
+    var cauda1 = cil(caudaCavalo, matCrina, 0.09, 0.13, 0.95, 0, -0.42, -0.12, 10);
+    cauda1.rotation.x = 0.28;
+    var cauda2 = cil(caudaCavalo, matCrina, 0.12, 0.05, 0.7, 0, -1.05, -0.28, 10);
+    cauda2.rotation.x = 0.15;
+    colisores.push({ x: 17.75, z: -11.35, raio: 0.95, yMax: 1.6 });
+
+    // --- poço com telhadinho e balde ---
+    cil(grupo, M.pedra, 0.85, 0.95, 0.85, 12.8, 0.43, -0.5, 16);
+    cil(grupo, M.carvao, 0.68, 0.68, 0.1, 12.8, 0.82, -0.5, 16).castShadow = false;
+    cil(grupo, matAgua, 0.64, 0.64, 0.04, 12.8, 0.62, -0.5, 16).castShadow = false;
+    caixa(grupo, M.viga, 0.14, 2.1, 0.14, 12.05, 1.05, -0.5);
+    caixa(grupo, M.viga, 0.14, 2.1, 0.14, 13.55, 1.05, -0.5);
+    var eixoPoco = cil(grupo, M.madeira, 0.09, 0.09, 1.6, 12.8, 1.85, -0.5, 10);
+    eixoPoco.rotation.z = Math.PI / 2;
+    cil(grupo, M.couro, 0.015, 0.015, 0.85, 12.8, 1.42, -0.5, 6).castShadow = false;
+    cil(grupo, M.madeira, 0.19, 0.15, 0.3, 12.8, 0.95, -0.5, 12);
+    [-1, 1].forEach(function (lado) {
+      var aguaPoco = caixa(grupo, matTelha, 2.1, 0.09, 1.15, 12.8, 2.42, -0.5 + lado * 0.48);
+      aguaPoco.rotation.x = lado * 0.5;
+      aguaPoco.castShadow = false;
+    });
+    colisores.push({ x: 12.8, z: -0.5, raio: 0.95, yMax: 1.6 });
+
+    // --- carroça com feno ---
+    var carroca = new THREE.Group();
+    carroca.position.set(16.6, 0, 3.6);
+    carroca.rotation.y = 0.55;
+    grupo.add(carroca);
+    caixa(carroca, M.madeira, 1.5, 0.1, 2.6, 0, 0.95, 0);
+    [-0.72, 0.72].forEach(function (lx) {
+      caixa(carroca, M.madeiraEscura, 0.07, 0.55, 2.6, lx, 1.28, 0);
+      for (var ripa = 0; ripa < 5; ripa++) {
+        caixa(carroca, M.viga, 0.09, 0.62, 0.09, lx, 1.3, -1.15 + ripa * 0.58);
+      }
+    });
+    caixa(carroca, M.madeiraEscura, 1.5, 0.55, 0.07, 0, 1.28, -1.28);
+    esfera(carroca, matPalha, 0.75, 0, 1.45, -0.3, 0.95, 0.62, 1.5);        // monte de feno
+    barril(carroca, 0.3, 1.0, 0.95);
+    [-0.85, 0.85].forEach(function (lx) {                                    // rodas grandes
+      var rodaC = new THREE.Group();
+      rodaC.position.set(lx, 0.78, -0.25);
+      carroca.add(rodaC);
+      torus(rodaC, M.madeiraEscura, 0.78, 0.06, 0, 0, 0, 0, Math.PI / 2);
+      cil(rodaC, M.viga, 0.13, 0.13, 0.14, 0, 0, 0, 10).rotation.z = Math.PI / 2;
+      for (var raioC = 0; raioC < 6; raioC++) {
+        var aRC = raioC * Math.PI / 3;
+        var raioM = cil(rodaC, M.viga, 0.03, 0.03, 1.48, 0, 0, 0, 8);
+        raioM.rotation.x = aRC;
+      }
+    });
+    [-0.45, 0.45].forEach(function (lx) {                                    // varais
+      var varal = cil(carroca, M.viga, 0.04, 0.05, 1.9, lx, 0.62, 2.05, 8);
+      varal.rotation.x = Math.PI / 2 - 0.28;
+    });
+    colisores.push({ x: 16.6, z: 3.6, raio: 1.25, yMax: 1.6 });
+    colisores.push({ x: 15.7, z: 4.6, raio: 0.8, yMax: 1.6 });
+
+    // --- lenha, barris, horta, varal, árvores ---
+    for (var camada = 0; camada < 4; camada++) {
+      for (var tl = 0; tl < 5 - camada; tl++) {
+        var troncoQ = cil(grupo, M.couro, 0.09, 0.1, 1.1, 9.75, 0.12 + camada * 0.19, 0.9 + tl * 0.21 + camada * 0.1, 9);
+        troncoQ.rotation.z = Math.PI / 2;
+      }
+    }
+    colisores.push({ x: 9.8, z: 1.35, raio: 0.75, yMax: 1.6 });
+    barril(grupo, 10.15, 0, -7.7);
+    barril(grupo, 10.95, 0, -7.95);
+    caixaMadeira(grupo, 10.5, 0, -6.85, 0.75, 0.25);
+    colisores.push({ x: 10.5, z: -7.5, raio: 0.85, yMax: 1.6 });
+    [11.5, 14.5, 17.5].forEach(function (hx) {                               // canteiros da horta
+      caixa(grupo, util.mat(0x4a3420, { roughness: 1 }), 2.6, 0.22, 1.1, hx, 0.11, 8.3);
+      for (var pl = 0; pl < 6; pl++) {
+        esfera(grupo, M.folha, entre(0.16, 0.24), hx - 1.05 + pl * 0.42, 0.36, 8.3 + entre(-0.25, 0.25), 1, 0.75, 1);
+      }
+      colisores.push({ x: hx, z: 8.3, raio: 0.85, yMax: 1.6 });
+    });
+    caixa(grupo, M.viga, 0.12, 2.0, 0.12, 11.2, 1.0, 5.6);                  // varal
+    caixa(grupo, M.viga, 0.12, 2.0, 0.12, 14.6, 1.0, 5.6);
+    var cordaVaral = cil(grupo, M.tecidoBege, 0.012, 0.012, 3.4, 12.9, 1.95, 5.6, 6);
+    cordaVaral.rotation.z = Math.PI / 2;
+    cordaVaral.castShadow = false;
+    var varalGrupo = new THREE.Group();
+    varalGrupo.position.set(12.9, 1.95, 5.6);
+    grupo.add(varalGrupo);
+    [[-1.15, 0xe8dcc0], [-0.35, 0x7a2026], [0.45, 0x44582e], [1.2, 0xb49a72]].forEach(function (p) {
+      caixa(varalGrupo, util.mat(p[1], { roughness: 1 }), 0.68, 0.85, 0.035, p[0], -0.46, 0);
+    });
+    pendurados.push({ grupo: varalGrupo, fase: 2.2, amp: 0.045 });
+    [[19.2, 8.2], [11.0, -12.4]].forEach(function (p) {                      // árvores
+      var troncoA = cil(grupo, M.couro, 0.17, 0.26, 2.6, p[0], 1.3, p[1], 10);
+      troncoA.rotation.z = entre(-0.06, 0.06);
+      esfera(grupo, util.mat(0x2e4a26, { roughness: 1 }), 1.55, p[0], 3.6, p[1], 1, 0.92, 1);
+      esfera(grupo, util.mat(0x38582e, { roughness: 1 }), 1.1, p[0] - 0.95, 2.95, p[1] + 0.4);
+      esfera(grupo, util.mat(0x2a4224, { roughness: 1 }), 1.0, p[0] + 0.9, 3.1, p[1] - 0.35);
+      colisores.push({ x: p[0], z: p[1], raio: 0.5, yMax: 1.6 });
+    });
+    // poste de lanterna do quintal (única luz nova lá fora)
+    caixa(grupo, M.viga, 0.14, 2.7, 0.14, 12.8, 1.35, 1.35);
+    caixa(grupo, M.viga, 0.12, 0.12, 0.7, 12.8, 2.68, 1.05);
+    cil(grupo, M.ferro, 0.05, 0.15, 0.1, 12.8, 2.62, 0.78, 10);
+    cil(grupo, matVidroAceso, 0.1, 0.1, 0.26, 12.8, 2.44, 0.78, 10).castShadow = false;
+    colisores.push({ x: 12.8, z: 1.35, raio: 0.32, yMax: 1.6 });
+    var luzQuintal = new THREE.PointLight(0xffb45e, 14, 15, 1.9);
+    luzQuintal.position.set(12.8, 2.5, 0.78);
+    grupo.add(luzQuintal);
+    luzesTremulantes.push({ luz: luzQuintal, base: 14, amp: 0.07, vel: 5.5 });
+    var luzMezanino = new THREE.PointLight(0xffb45e, 9, 10, 1.9);
+    luzMezanino.position.set(0, MEZ + 1.9, 4.2);
+    grupo.add(luzMezanino);
+    luzesTremulantes.push({ luz: luzMezanino, base: 9, amp: 0.06, vel: 5 });
+
+    // céu noturno do quintal: lua + estrelas (paredes/teto escondem de dentro)
+    var lua = new THREE.Mesh(new THREE.SphereGeometry(3.2, 20, 14),
+      new THREE.MeshBasicMaterial({ color: 0xf2ecd8 }));
+    lua.position.set(72, 42, -52);
+    grupo.add(lua);
+    var haloLua = new THREE.Mesh(new THREE.SphereGeometry(4.6, 20, 14),
+      new THREE.MeshBasicMaterial({ color: 0xcfd8f0, transparent: true, opacity: 0.16 }));
+    haloLua.position.copy(lua.position);
+    grupo.add(haloLua);
+    var N_ESTRELAS = 420;
+    var posEstrelas = new Float32Array(N_ESTRELAS * 3);
+    for (var es = 0; es < N_ESTRELAS; es++) {
+      var angE = entre(-0.4, Math.PI * 0.95);
+      var altE = entre(0.18, 1.35);
+      posEstrelas[es * 3] = Math.cos(angE) * Math.cos(altE) * 110 + 8;
+      posEstrelas[es * 3 + 1] = Math.sin(altE) * 110;
+      posEstrelas[es * 3 + 2] = Math.sin(angE) * Math.cos(altE) * 110;
+    }
+    var geoEstrelas = new THREE.BufferGeometry();
+    geoEstrelas.setAttribute('position', new THREE.BufferAttribute(posEstrelas, 3));
+    grupo.add(new THREE.Points(geoEstrelas, new THREE.PointsMaterial({
+      color: 0xf5efdc, size: 1.6, sizeAttenuation: false,
+      transparent: true, opacity: 0.9, depthWrite: false
+    })));
+
+    pontosInteresse.push(
+      { x: 4.5, z: -10.4, raio: 2.6, texto: 'Cozinha — o fogão crepita e cheira a pão assando' },
+      { x: -4.5, z: -10.8, raio: 2.6, texto: 'Adega — barris, garrafas e rodas de queijo no escuro fresco' },
+      { x: 0, z: 4.18, y: MEZ, raio: 2.6, texto: 'Mezanino — dá pra ver o salão inteiro daqui de cima' },
+      { x: 6.75, z: 5.85, y: MEZ, raio: 1.9, texto: 'Quarto 4 — cama arrumada, vela acesa e silêncio' },
+      { x: -6.75, z: 5.85, y: MEZ, raio: 1.9, texto: 'Quarto 1 — a janela mostra a lua sobre os telhados' },
+      { x: 17.6, z: -9.9, raio: 2.6, texto: 'Estábulo — o cavalo balança o rabo e relincha baixinho' },
+      { x: 12.8, z: -0.5, raio: 2.2, texto: 'Poço — a água lá embaixo reflete a lua' },
+      { x: 14.8, z: 2.2, raio: 2.8, texto: 'Quintal — cerca de madeira, horta e cheiro de feno' }
+    );
+
+    // ---------- Área andável e altura do solo (contrato novo) ----------
+    // Bordas recuadas ~0,35m da face visível (parede, cerca, corrimão).
+    function dentroRet(x, z, x1, x2, z1, z2) {
+      return x >= x1 && x <= x2 && z >= z1 && z <= z2;
+    }
+    function naEscada(x, z) {
+      return dentroRet(x, z, ESC_X1, 8.65, ESC_Z0, 3.65);
+    }
+    function noMezanino(x, z) {
+      if (dentroRet(x, z, -8.65, 8.65, 3.65, 4.56)) return true;      // corredor
+      for (var i = 0; i < centrosQuartos.length; i++) {
+        var cx = centrosQuartos[i];
+        if (dentroRet(x, z, cx - 1.9, cx + 1.9, 5.26, 6.65)) return true;   // quarto
+        if (dentroRet(x, z, cx - 0.3, cx + 0.3, 4.56, 5.26)) return true;   // vão da porta
+      }
+      return false;
+    }
+    function noTerreo(x, z) {
+      if (dentroRet(x, z, -8.65, 8.65, -6.65, 6.65)) return true;    // salão
+      if (dentroRet(x, z, 0.5, 8.65, -13.15, -7.65)) return true;     // cozinha
+      if (dentroRet(x, z, -8.65, -0.5, -13.15, -7.65)) return true;   // adega
+      if (dentroRet(x, z, 4.4, 4.8, -7.65, -6.65)) return true;       // porta salão-cozinha
+      if (dentroRet(x, z, -0.5, 0.5, -8.75, -8.25)) return true;      // porta cozinha-adega
+      if (dentroRet(x, z, 8.65, 9.35, -5.85, -5.35)) return true;     // porta salão-quintal
+      if (dentroRet(x, z, 8.65, 9.35, -10.25, -9.75)) return true;    // porta cozinha-quintal
+      if (dentroRet(x, z, 9.35, 20.15, -13.15, 9.65)) {               // quintal cercado
+        if (dentroRet(x, z, 14.2, 14.9, -13.15, -10.3)) return false; // divisória do estábulo
+        return true;
+      }
+      return false;
+    }
+    function contemTaberna(x, z, yRef) {
+      var y = yRef || 0;
+      if (naEscada(x, z)) return true;          // rampa vale em qualquer altura
+      if (y >= 1.55) return noMezanino(x, z);   // andar de cima: só mezanino/quartos
+      if (y > 0.55) return false;               // no meio da escada: corrimão segura
+      return noTerreo(x, z);
+    }
+    function alturaTaberna(x, z, yRef) {
+      if (naEscada(x, z)) {
+        var k = (z - ESC_Z0) / (ESC_Z1 - ESC_Z0);
+        return MEZ * Math.max(0, Math.min(1, k));
+      }
+      if ((yRef || 0) >= 1.55 && noMezanino(x, z)) return MEZ;
+      return 0;
+    }
+
     // ---------- Animação ----------
-    function atualizar(t, dt) {
+    function atualizar(t, dt, posJogador) {
       var passo = Math.min(dt || 0.016, 0.05);
 
       // chamas da lareira pulsando
@@ -1193,11 +1954,11 @@ window.CENARIOS['taberna'] = {
         var pulso = 1 + Math.sin(t * 11 + c.fase) * 0.16 + Math.sin(t * 23 + c.fase * 2.7) * 0.09;
         c.externa.scale.y = c.alt * pulso;
         c.externa.scale.x = c.externa.scale.z = 0.21 * (2 - pulso) * 0.92 + 0.02;
-        c.externa.position.y = 0.28 + (c.alt * pulso) / 2;
+        c.externa.position.y = (c.baseY || 0.28) + (c.alt * pulso) / 2;
         c.externa.rotation.y = t * 1.4 + c.fase;
         c.externa.rotation.z = Math.sin(t * 6 + c.fase) * 0.07;
         c.interna.scale.y = c.alt * 0.64 * (1 + Math.sin(t * 14 + c.fase * 1.6) * 0.2);
-        c.interna.position.y = 0.28 + c.interna.scale.y / 2;
+        c.interna.position.y = (c.baseY || 0.28) + c.interna.scale.y / 2;
         c.interna.rotation.y = -t * 1.9 + c.fase;
       }
       matBrasa.emissiveIntensity = 1.45 + Math.sin(t * 3.2) * 0.35 + Math.sin(t * 8.7) * 0.15;
@@ -1234,6 +1995,18 @@ window.CENARIOS['taberna'] = {
         pend.grupo.rotation.x = Math.cos(t * 0.73 + pend.fase) * pend.amp * 0.8;
       }
 
+      // cavalo: cabeça balança, cauda espanta mosca, orelha treme (só de perto)
+      var pertoCavalo = !posJogador ||
+        Math.hypot(posJogador.x - 17.75, posJogador.z + 11.35) < 28;
+      if (pertoCavalo) {
+        pescoco.rotation.x = -0.72 + Math.sin(t * 0.65) * 0.07 +
+          Math.max(0, Math.sin(t * 0.23 + 1.2)) * 0.16;
+        cabecaCavalo.rotation.y = Math.sin(t * 0.45) * 0.14;
+        caudaCavalo.rotation.z = Math.sin(t * 2.3) * 0.38 + Math.sin(t * 5.1) * 0.1;
+        orelhasCavalo[0].rotation.x = Math.sin(t * 7.3) > 0.93 ? 0.5 : 0;
+        orelhasCavalo[1].rotation.x = Math.sin(t * 6.1 + 2) > 0.94 ? 0.5 : 0;
+      }
+
       // feixe de luar respirando
       feixe.material.opacity = 0.048 + Math.sin(t * 0.4) * 0.012;
     }
@@ -1241,11 +2014,14 @@ window.CENARIOS['taberna'] = {
     return {
       grupo: grupo,
       spawn: { x: 0, z: 5.5, rotY: Math.PI },
-      limites: { minX: -8.5, maxX: 8.5, minZ: -6.5, maxZ: 6.5 },
+      limites: { minX: -9.3, maxX: 20.5, minZ: -13.8, maxZ: 10 },
       colisores: colisores,
       pontosInteresse: pontosInteresse,
-      ceu: 0x140b08,
-      atualizar: atualizar
+      ceu: 0x0d1428,
+      neblina: { cor: 0x0d1428, perto: 34, longe: 95 },
+      atualizar: atualizar,
+      alturaEm: alturaTaberna,
+      contem: contemTaberna
     };
   }
 };

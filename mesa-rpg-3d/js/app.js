@@ -1,6 +1,15 @@
 /* app.js — núcleo da Mesa de RPG 3D (single player local).
    Cenários vêm de js/cenarios/*.js via window.CENARIOS[chave].construir(THREE, util),
-   que devolve { grupo, spawn, limites, colisores, pontosInteresse?, atualizar?, ceu, neblina? }. */
+   que devolve { grupo, spawn, limites, colisores, pontosInteresse?, atualizar?, ceu, neblina?,
+                 alturaEm?, contem? }.
+   alturaEm(x, z, yRef): altura do solo em (x,z); yRef é a altura do último
+     chão pisado (decide o andar em mezanino/porão, onde dois pisos dividem o xz).
+   contem(x, z, yRef): true se (x,z) é área andável naquele andar. A borda do
+     contem tem que coincidir com barreira visível (parede, cerca, rocha, mar
+     fundo) já recuada pelo raio do jogador — nada de parede invisível.
+   colisores: { x, z, raio, yMin?, yMax? } — yMin/yMax limitam o colisor ao
+     andar (ex.: móvel do mezanino yMin=2, móvel sob o mezanino yMax=1.6).
+   limites: caixa envolvente (minimapa + trava de segurança longe da borda). */
 (function () {
   'use strict';
 
@@ -64,7 +73,8 @@
   var jogador = {
     pos: new THREE.Vector3(0, 0, 0),
     velX: 0, velZ: 0,       // velocidade horizontal suavizada
-    velY: 0,                // velocidade vertical (pulo)
+    velY: 0,                // velocidade vertical (pulo/queda)
+    soloY: 0,               // altura do último chão pisado (andar atual)
     rotY: 0,                // para onde o personagem está virado
     rotAlvo: 0,
     noAr: false
@@ -92,6 +102,14 @@
     });
   }
 
+  function alturaSolo(x, z, yRef) {
+    if (atual && typeof atual.dados.alturaEm === 'function') {
+      var h = atual.dados.alturaEm(x, z, yRef || 0);
+      if (typeof h === 'number' && isFinite(h)) return h;
+    }
+    return 0;
+  }
+
   function construirCenario(chave) {
     var definicao = (window.CENARIOS || {})[chave];
     if (!definicao || typeof definicao.construir !== 'function') {
@@ -113,7 +131,10 @@
     }
 
     var spawn = dados.spawn || { x: 0, z: 0, rotY: 0 };
-    jogador.pos.set(spawn.x || 0, 0, spawn.z || 0);
+    jogador.soloY = (typeof dados.alturaEm === 'function')
+      ? dados.alturaEm(spawn.x || 0, spawn.z || 0, spawn.y || 0)
+      : (spawn.y || 0);
+    jogador.pos.set(spawn.x || 0, jogador.soloY, spawn.z || 0);
     jogador.velX = 0; jogador.velZ = 0; jogador.velY = 0;
     jogador.noAr = false;
     jogador.rotY = jogador.rotAlvo = spawn.rotY || 0;
@@ -168,7 +189,8 @@
       jogador.pos.y + Math.sin(cameraOrbita.pitch) * cameraOrbita.distancia + 0.6,
       jogador.pos.z + Math.cos(cameraOrbita.yaw) * cp * cameraOrbita.distancia
     );
-    if (destino.y < 0.45) destino.y = 0.45; // nunca abaixo do chão
+    var pisoCamera = jogador.soloY + 0.45;
+    if (destino.y < pisoCamera) destino.y = pisoCamera; // nunca abaixo do chão
     if (suavidade >= 1) {
       camera.position.copy(destino);
     } else {
@@ -198,7 +220,7 @@
       var a = ponteiros[ids[0]], b = ponteiros[ids[1]];
       var d = Math.hypot(a.x - b.x, a.y - b.y);
       if (ultimoPinch > 0 && d > 0) {
-        cameraOrbita.distancia = limitar(cameraOrbita.distancia * (ultimoPinch / d), 4, 14);
+        cameraOrbita.distancia = limitar(cameraOrbita.distancia * (ultimoPinch / d), 4, 16);
       }
       ultimoPinch = d;
       return;
@@ -218,7 +240,7 @@
   canvas.addEventListener('wheel', function (e) {
     e.preventDefault();
     cameraOrbita.distancia = limitar(
-      cameraOrbita.distancia * Math.exp(e.deltaY * 0.0011), 4, 14
+      cameraOrbita.distancia * Math.exp(e.deltaY * 0.0011), 4, 16
     );
   }, { passive: false });
   canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
@@ -330,23 +352,53 @@
     var k = 1 - Math.exp(-11 * dt);
     jogador.velX += (dirX * velocidadeMax - jogador.velX) * k;
     jogador.velZ += (dirZ * velocidadeMax - jogador.velZ) * k;
+    var prevX = jogador.pos.x, prevZ = jogador.pos.z;
+    jogador.prevX = prevX; jogador.prevZ = prevZ;
     jogador.pos.x += jogador.velX * dt;
     jogador.pos.z += jogador.velZ * dt;
 
-    // pulo e gravidade (chão em y = 0)
+    // área andável: desliza pela borda (parede/cerca/rocha visível)
+    if (atual && typeof atual.dados.contem === 'function' &&
+        !atual.dados.contem(jogador.pos.x, jogador.pos.z, jogador.soloY)) {
+      if (atual.dados.contem(jogador.pos.x, prevZ, jogador.soloY)) {
+        jogador.pos.z = prevZ; jogador.velZ = 0;
+      } else if (atual.dados.contem(prevX, jogador.pos.z, jogador.soloY)) {
+        jogador.pos.x = prevX; jogador.velX = 0;
+      } else {
+        jogador.pos.x = prevX; jogador.pos.z = prevZ;
+        jogador.velX = 0; jogador.velZ = 0;
+      }
+    }
+
+    // degrau alto demais (penhasco, borda de mezanino): é parede natural
+    var solo = alturaSolo(jogador.pos.x, jogador.pos.z, jogador.soloY);
+    if (!jogador.noAr && solo - jogador.pos.y > 0.72) {
+      jogador.pos.x = prevX; jogador.pos.z = prevZ;
+      solo = alturaSolo(jogador.pos.x, jogador.pos.z, jogador.soloY);
+    }
+
+    // pulo, queda e acompanhamento do solo (rampa, escada, morro)
     if (puloPedido && !jogador.noAr) {
       jogador.velY = forcaPulo;
       jogador.noAr = true;
     }
     puloPedido = false;
-    if (jogador.noAr || jogador.pos.y > 0) {
+    if (jogador.noAr) {
       jogador.velY -= GRAVIDADE * dt;
       jogador.pos.y += jogador.velY * dt;
-      if (jogador.pos.y <= 0) {
-        jogador.pos.y = 0;
+      solo = alturaSolo(jogador.pos.x, jogador.pos.z, jogador.soloY);
+      if (jogador.velY <= 0 && jogador.pos.y <= solo) {
+        jogador.pos.y = solo;
+        jogador.soloY = solo;
         jogador.velY = 0;
         jogador.noAr = false;
       }
+    } else if (solo < jogador.pos.y - 0.55) {
+      jogador.noAr = true; // saiu da borda: cai
+      jogador.velY = 0;
+    } else {
+      jogador.pos.y = solo;
+      jogador.soloY = solo;
     }
 
     resolverColisoes();
@@ -370,6 +422,8 @@
     // colisores circulares empurram o jogador para fora
     for (var rodada = 0; rodada < 2; rodada++) {
       dados.colisores.forEach(function (c) {
+        if (c.yMin !== undefined && jogador.soloY < c.yMin) return;
+        if (c.yMax !== undefined && jogador.soloY > c.yMax) return;
         var dx = jogador.pos.x - c.x;
         var dz = jogador.pos.z - c.z;
         var minimo = c.raio + RAIO_JOGADOR;
@@ -384,6 +438,21 @@
     }
 
     if (window.NPCS) window.NPCS.empurrar(jogador.pos, RAIO_JOGADOR);
+
+    // colisor encostado na parede não pode empurrar o jogador para
+    // fora da área andável (atravessar a parede): volta deslizando
+    if (typeof dados.contem === 'function' &&
+        !dados.contem(jogador.pos.x, jogador.pos.z, jogador.soloY) &&
+        dados.contem(jogador.prevX, jogador.prevZ, jogador.soloY)) {
+      if (dados.contem(jogador.pos.x, jogador.prevZ, jogador.soloY)) {
+        jogador.pos.z = jogador.prevZ;
+      } else if (dados.contem(jogador.prevX, jogador.pos.z, jogador.soloY)) {
+        jogador.pos.x = jogador.prevX;
+      } else {
+        jogador.pos.x = jogador.prevX;
+        jogador.pos.z = jogador.prevZ;
+      }
+    }
 
     // limites: caixa (clamp) ou raio a partir da origem
     var lim = dados.limites;
@@ -416,6 +485,7 @@
     var encontrado = null;
     atual.dados.pontosInteresse.forEach(function (p) {
       if (encontrado) return;
+      if (p.y !== undefined && Math.abs(jogador.soloY - p.y) > 2.2) return;
       var d = Math.hypot(jogador.pos.x - p.x, jogador.pos.z - p.z);
       if (d <= (p.raio || 2)) encontrado = p;
     });
@@ -468,6 +538,20 @@
     } else {
       ctxMapa.strokeRect(px(lim.minX), pz(lim.minZ),
         (lim.maxX - lim.minX) * escala, (lim.maxZ - lim.minZ) * escala);
+    }
+
+    if (atual && typeof atual.dados.contem === 'function') {
+      // área andável amostrada: o mapa mostra a forma real do lugar
+      ctxMapa.fillStyle = 'rgba(245,230,200,0.10)';
+      var passo = Math.max(1.2, (lim.maxX - lim.minX) / 56);
+      var tam = Math.max(2, passo * escala);
+      for (var gx = lim.minX; gx <= lim.maxX; gx += passo) {
+        for (var gz = lim.minZ; gz <= lim.maxZ; gz += passo) {
+          if (atual.dados.contem(gx, gz, jogador.soloY)) {
+            ctxMapa.fillRect(px(gx) - tam / 2, pz(gz) - tam / 2, tam, tam);
+          }
+        }
+      }
     }
 
     if (atual) {
@@ -717,14 +801,14 @@
     personagem.animar(velocidade, tempo, jogador.noAr);
 
     if (atual && typeof atual.dados.atualizar === 'function') {
-      atual.dados.atualizar(tempo, dt);
+      atual.dados.atualizar(tempo, dt, jogador.pos);
     }
     if (window.NPCS) window.NPCS.atualizar(tempo, dt, jogador.pos);
     atualizarPontosInteresse();
 
     // sol acompanha o jogador para a sombra não acabar
-    sol.position.set(jogador.pos.x + 14, 22, jogador.pos.z + 9);
-    sol.target.position.set(jogador.pos.x, 0, jogador.pos.z);
+    sol.position.set(jogador.pos.x + 14, jogador.pos.y + 22, jogador.pos.z + 9);
+    sol.target.position.set(jogador.pos.x, jogador.pos.y, jogador.pos.z);
     sol.target.updateMatrixWorld();
 
     posicionarCamera(1 - Math.exp(-7.5 * dt));
