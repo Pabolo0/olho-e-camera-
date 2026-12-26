@@ -2096,6 +2096,19 @@ window.CENARIOS['floresta'] = {
 
     atualizar(0, 0); // partículas e borboletas já no lugar no primeiro frame
 
+    // Performance: funde o estático por material; o que anima fica fora.
+    // (rio/lanternas/brilhos animam só material/textura: fundir não quebra)
+    animados.copas.forEach(function (c) { util.marcarAnimado(c.grupo); });
+    animados.borboletas.forEach(function (b) {
+      util.marcarAnimado([b.grupo, b.asaE, b.asaD]);
+    });
+    animados.aneisLago.forEach(function (a) { util.marcarAnimado(a.mesh); });
+    animados.raios.forEach(function (r) { util.marcarAnimado(r.mesh); });
+    // dentro das copas que balançam, as peças são rígidas: funde lá dentro
+    animados.copas.forEach(function (c) { util.fundirEstaticos(c.grupo); });
+    animados.borboletas.forEach(function (b) { util.fundirEstaticos(b.grupo); });
+    util.fundirEstaticos(grupo);
+
     return {
       grupo: grupo,
       spawn: { x: SPAWN.x, z: SPAWN.z, rotY: Math.PI },

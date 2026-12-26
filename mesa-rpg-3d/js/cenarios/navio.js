@@ -806,6 +806,7 @@ window.CENARIOS['navio'] = {
       var base = geo.attributes.position.array.slice();
       var m = new THREE.Mesh(geo, mat);
       m.castShadow = true;
+      m.userData.animado = true; // vértices ondulam: fora da fusão de estáticos
       m.position.set(x, y, z);
       m.rotation.y = Math.PI / 2;
       navio.add(m);
@@ -1658,6 +1659,33 @@ window.CENARIOS['navio'] = {
         if (_posMundo.y < -0.25) obj.castShadow = false;
       }
     });
+
+    // Performance: funde o estático por material; o que anima fica fora.
+    // O navio balança como um todo: funde dentro dele (espaço local dele)
+    // e marca o grupo para a fusão da raiz não puxar as peças para fora.
+    // (bandeira/flâmulas já marcadas na criação: só guardam a geometria)
+    util.marcarAnimado([rodaTimao, gaivotaPousada, mar, espuma, faixaReflexo,
+      brilho, navioDistante, navio]);
+    animados.bandeirinhas.forEach(function (b) { util.marcarAnimado(b.mesh); });
+    animados.velas.forEach(function (v) { util.marcarAnimado(v.mesh); });
+    animados.lamparinas.forEach(function (l) { util.marcarAnimado(l.pivo); });
+    animados.redes.forEach(function (r) { util.marcarAnimado(r.grupo); });
+    animados.gaivotas.forEach(function (g) {
+      util.marcarAnimado(g.grupo);
+      g.asas.forEach(function (a) { util.marcarAnimado(a.pivo); });
+    });
+    animados.nuvens.forEach(function (n) { util.marcarAnimado(n.grupo); });
+    util.marcarAnimado(cabecaGaivota);
+    // dentro dos grupos que se movem, as peças são rígidas: funde lá dentro
+    animados.lamparinas.forEach(function (l) { util.fundirEstaticos(l.pivo); });
+    animados.redes.forEach(function (r) { util.fundirEstaticos(r.grupo); });
+    animados.gaivotas.forEach(function (g) { util.fundirEstaticos(g.grupo); });
+    animados.nuvens.forEach(function (n) { util.fundirEstaticos(n.grupo); });
+    util.fundirEstaticos(rodaTimao);
+    util.fundirEstaticos(gaivotaPousada);
+    util.fundirEstaticos(navioDistante);
+    util.fundirEstaticos(navio);
+    util.fundirEstaticos(grupo);
 
     return {
       grupo: grupo,

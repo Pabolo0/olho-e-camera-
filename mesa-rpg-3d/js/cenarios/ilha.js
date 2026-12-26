@@ -2370,6 +2370,33 @@ window.CENARIOS['ilha'] = {
       veleiro.grupo.rotation.z += Math.sin(t * 0.8) * 0.045;
     }
 
+    // Performance: funde o estático por material; o que anima fica fora.
+    util.marcarAnimado([mar, espuma1, espuma2, espumaLimite, anelFundo,
+      arcosEspuma, guardaSol, bolaPraia, bandeira, bauBrilho,
+      caranguejo.grupo, aguaLagoa, chamaTocha, bandeiraMirante, veleiro.grupo]);
+    ondinhas.forEach(function (o) { util.marcarAnimado(o.mesh); });
+    copas.forEach(function (c) { util.marcarAnimado(c.grupo); });
+    copasArvore.forEach(function (c) { util.marcarAnimado(c.grupo); });
+    gemas.forEach(function (g) { util.marcarAnimado(g.mesh); });
+    fumacas.forEach(function (f) { util.marcarAnimado(f.mesh); });
+    nenufares.forEach(function (n) { util.marcarAnimado(n.mesh); });
+    cristais.forEach(function (c) { util.marcarAnimado(c.mesh); });
+    gaivotas.forEach(function (g) { util.marcarAnimado([g.grupo, g.asaD, g.asaE]); });
+    nuvens.forEach(function (n) { util.marcarAnimado(n.grupo); });
+    caranguejo.pernas.forEach(function (p) { util.marcarAnimado(p.mesh); });
+    util.marcarAnimado(caranguejo.garras);
+    util.marcarAnimado(caranguejo.olhos);
+    // dentro dos grupos que se movem, as peças são rígidas: funde lá dentro
+    copas.forEach(function (c) { util.fundirEstaticos(c.grupo); });
+    copasArvore.forEach(function (c) { util.fundirEstaticos(c.grupo); });
+    nuvens.forEach(function (n) { util.fundirEstaticos(n.grupo); });
+    gaivotas.forEach(function (g) { util.fundirEstaticos(g.grupo); });
+    util.fundirEstaticos(caranguejo.grupo);
+    util.fundirEstaticos(veleiro.grupo);
+    util.fundirEstaticos(guardaSol);
+    if (bandeiraMirante) util.fundirEstaticos(bandeiraMirante);
+    util.fundirEstaticos(grupo);
+
     return {
       grupo: grupo,
       spawn: { x: 0, z: 8, rotY: Math.PI },

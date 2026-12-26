@@ -1133,12 +1133,12 @@ window.CENARIOS['taberna'] = {
     grupo.add(luzLustre);
     luzesTremulantes.push({ luz: luzLustre, base: 17, amp: 0.07, vel: 5 });
 
-    var luzBalcao = new THREE.PointLight(0xffa64e, 10, 9, 1.9);
+    var luzBalcao = new THREE.PointLight(0xffa64e, 10, 8, 1.9); // alcance enxuto: menos vazamento p/ outros cômodos
     luzBalcao.position.set(-2, 2.7, -5.1);
     grupo.add(luzBalcao);
     luzesTremulantes.push({ luz: luzBalcao, base: 10, amp: 0.08, vel: 6 });
 
-    var luzDados = new THREE.PointLight(0xffbe6a, 3.6, 5.5, 2);
+    var luzDados = new THREE.PointLight(0xffbe6a, 3.6, 4.5, 2);
     luzDados.position.set(3.25, 1.35, 3.25);
     grupo.add(luzDados);
     luzesTremulantes.push({ luz: luzDados, base: 3.6, amp: 0.16, vel: 11 });
@@ -1852,11 +1852,11 @@ window.CENARIOS['taberna'] = {
     cil(grupo, M.ferro, 0.05, 0.15, 0.1, 12.8, 2.62, 0.78, 10);
     cil(grupo, matVidroAceso, 0.1, 0.1, 0.26, 12.8, 2.44, 0.78, 10).castShadow = false;
     colisores.push({ x: 12.8, z: 1.35, raio: 0.32, yMax: 1.6 });
-    var luzQuintal = new THREE.PointLight(0xffb45e, 14, 15, 1.9);
+    var luzQuintal = new THREE.PointLight(0xffb45e, 14, 12, 1.9);
     luzQuintal.position.set(12.8, 2.5, 0.78);
     grupo.add(luzQuintal);
     luzesTremulantes.push({ luz: luzQuintal, base: 14, amp: 0.07, vel: 5.5 });
-    var luzMezanino = new THREE.PointLight(0xffb45e, 9, 10, 1.9);
+    var luzMezanino = new THREE.PointLight(0xffb45e, 9, 8, 1.9);
     luzMezanino.position.set(0, MEZ + 1.9, 4.2);
     grupo.add(luzMezanino);
     luzesTremulantes.push({ luz: luzMezanino, base: 9, amp: 0.06, vel: 5 });
@@ -2010,6 +2010,17 @@ window.CENARIOS['taberna'] = {
       // feixe de luar respirando
       feixe.material.opacity = 0.048 + Math.sin(t * 0.4) * 0.012;
     }
+
+    // Performance: funde o estático por material; o que anima fica fora.
+    chamasLareira.forEach(function (c) { util.marcarAnimado([c.externa, c.interna]); });
+    chamasVela.forEach(function (c) { util.marcarAnimado(c.mesh); });
+    pendurados.forEach(function (p) { util.marcarAnimado(p.grupo); });
+    util.marcarAnimado([pescoco, cabecaCavalo, caudaCavalo, feixe]);
+    // dentro dos grupos que balançam, as peças são rígidas: funde lá dentro
+    pendurados.forEach(function (p) { util.fundirEstaticos(p.grupo); });
+    util.fundirEstaticos(pescoco);
+    util.fundirEstaticos(caudaCavalo);
+    util.fundirEstaticos(grupo);
 
     return {
       grupo: grupo,

@@ -2303,8 +2303,288 @@
       }
     }
 
+    /* ================================================================
+       FUSÃO DE MESHES (performance, sem mudar o visual)
+       Cada boneco tinha 95–186 meshes visíveis (média ~130);
+       com jogador + 17–22 NPCs isso derruba o FPS. Ao fim da construção
+       e de cada aplicarAparencia, as peças estáticas de cada articulação
+       (tronco, cabeça, cada braço, cada perna, capa, espada das costas,
+       cauda, orbe, cabelo/barba que balança) são fundidas numa mesh só
+       por textura+lado. Cor, roughness, metalness, emissivo e
+       flatShading de cada peça vão gravados por vértice (atributos
+       aFundidoParams/aFundidoEmissivo + vertexColors), então o material
+       fundido reproduz o de cada peça sem achatar o visual.
+       Peças que animam sozinhas ficam fora ou viram raiz própria:
+       rosto (textura de expressão), peito (respiração escala), capa,
+       espada, cauda, orbe/fragmentos e os balanços (cabelo longo,
+       rabo, tranças, pontas da faixa do monge).
+       Os originais saem da árvore (não contam nem são percorridos) e
+       ficam registrados; desfundir() os devolve ao pai/índice exatos e
+       descarta geometrias/materiais fundidos antes de remontar a
+       aparência, então trocar raça/classe na prévia não vaza nem deixa
+       resíduo. Grupo com uma peça só fica como está (sem clone).
+       ================================================================ */
+    var meshesFundidas = [];    // proxies fundidas na árvore
+    var materiaisFundidos = []; // clones criados na fusão (descartar)
+    var pecasRemovidas = [];    // { mesh, pai, indice } originais fora
+    var fundido = false;
+
+    function materialFundido(base, cache) {
+      var chave = (base.map ? base.map.uuid : 'sem-mapa') + '|' + base.side +
+        '|' + base.opacity + '|' + base.alphaTest + '|' +
+        (base.transparent ? 't' : 'o') + '|' + (base.depthWrite ? 'w' : 'n');
+      if (cache[chave]) return cache[chave];
+      var m = base.clone();
+      m.color.setHex(0xffffff); /* cor real vai no vertex color */
+      m.vertexColors = true;
+      m.flatShading = false;    /* flat real vai em aFundidoParams.z */
+      m.roughness = 1;          /* substituído por aFundidoParams.x */
+      m.metalness = 0;          /* substituído por aFundidoParams.y */
+      if (m.emissive) m.emissive.setHex(0xffffff);
+      m.emissiveIntensity = 1;  /* emissivo real vai em aFundidoEmissivo */
+      m.extensions = m.extensions || {};
+      m.extensions.derivatives = true; /* dFdx do flat (WebGL1) */
+      m.onBeforeCompile = function (shader) {
+        shader.vertexShader =
+          'attribute vec3 aFundidoParams;\n' +
+          'attribute vec3 aFundidoEmissivo;\n' +
+          'varying vec3 vFundidoParams;\n' +
+          'varying vec3 vFundidoEmissivo;\n' +
+          shader.vertexShader.replace('#include <begin_vertex>',
+            '#include <begin_vertex>\n' +
+            'vFundidoParams = aFundidoParams;\n' +
+            'vFundidoEmissivo = aFundidoEmissivo;');
+        shader.fragmentShader =
+          'varying vec3 vFundidoParams;\n' +
+          'varying vec3 vFundidoEmissivo;\n' +
+          shader.fragmentShader
+            .replace('#include <roughnessmap_fragment>',
+              'float roughnessFactor = vFundidoParams.x;')
+            .replace('#include <metalnessmap_fragment>',
+              'float metalnessFactor = vFundidoParams.y;')
+            .replace('#include <emissivemap_fragment>',
+              'totalEmissiveRadiance *= vFundidoEmissivo;')
+            .replace('#include <normal_fragment_begin>',
+              '#include <normal_fragment_begin>\n' +
+              'if (vFundidoParams.z > 0.5) {\n' +
+              '  vec3 fdxF = dFdx(vViewPosition);\n' +
+              '  vec3 fdyF = dFdy(vViewPosition);\n' +
+              '  normal = normalize(cross(fdxF, fdyF));\n' +
+              '  nonPerturbedNormal = normal;\n' +
+              '}');
+      };
+      /* mesmo programa para todos os fundidos (mapa/lado ainda separam) */
+      m.customProgramCacheKey = function () { return 'personagem-fundido-v1'; };
+      cache[chave] = m;
+      materiaisFundidos.push(m);
+      return m;
+    }
+    function chaveFusao(material) {
+      return (material.map ? material.map.uuid : 'sem-mapa') + '|' +
+        material.side + '|' + material.opacity + '|' + material.alphaTest +
+        '|' + (material.transparent ? 't' : 'o') + '|' +
+        (material.depthWrite ? 'w' : 'n');
+    }
+    function fundivel(mesh) {
+      var m = mesh.material;
+      return !!(m && m.isMeshStandardMaterial && mesh.geometry &&
+        mesh.geometry.attributes && mesh.geometry.attributes.position &&
+        mesh.geometry.attributes.normal);
+    }
+    /* Matriz da peça relativa à raiz da articulação (a raiz em si fica
+       fora: é ela que a animação gira/escala depois). */
+    function matrizRelativa(mesh, raiz) {
+      var pilha = [];
+      var no = mesh;
+      while (no && no !== raiz) { pilha.push(no); no = no.parent; }
+      var matriz = new THREE.Matrix4();
+      for (var i = pilha.length - 1; i >= 0; i--) {
+        pilha[i].updateMatrix();
+        matriz.multiply(pilha[i].matrix);
+      }
+      return matriz;
+    }
+    function geometriaFundida(itens, raiz) {
+      var totalVerts = 0, totalIndices = 0;
+      itens.forEach(function (item) {
+        var g = item.mesh.geometry;
+        totalVerts += g.attributes.position.count;
+        totalIndices += g.index ? g.index.count : g.attributes.position.count;
+      });
+      var posicao = new Float32Array(totalVerts * 3);
+      var normal = new Float32Array(totalVerts * 3);
+      var uv = new Float32Array(totalVerts * 2);
+      var cor = new Float32Array(totalVerts * 3);
+      var params = new Float32Array(totalVerts * 3);
+      var emissivo = new Float32Array(totalVerts * 3);
+      var indices = new Uint32Array(totalIndices);
+      var baseVert = 0, baseIndice = 0;
+      itens.forEach(function (item) {
+        var mesh = item.mesh;
+        var g = mesh.geometry;
+        var material = mesh.material;
+        var matriz = matrizRelativa(mesh, raiz);
+        var me = matriz.elements;
+        var ne = new THREE.Matrix3().getNormalMatrix(matriz).elements;
+        var p = g.attributes.position;
+        var pa = p.array;
+        var na = g.attributes.normal.array;
+        var ua = g.attributes.uv ? g.attributes.uv.array : null;
+        var c = material.color;
+        var e = material.emissive;
+        var ei = typeof material.emissiveIntensity === 'number'
+          ? material.emissiveIntensity : 1;
+        var er = e ? e.r * ei : 0, eg = e ? e.g * ei : 0, eb = e ? e.b * ei : 0;
+        var flat = material.flatShading ? 1 : 0;
+        var i, o, x, y, z, nx, ny, nz, comp;
+        for (i = 0; i < p.count; i++) {
+          x = pa[i * 3]; y = pa[i * 3 + 1]; z = pa[i * 3 + 2];
+          o = (baseVert + i) * 3;
+          posicao[o] = me[0] * x + me[4] * y + me[8] * z + me[12];
+          posicao[o + 1] = me[1] * x + me[5] * y + me[9] * z + me[13];
+          posicao[o + 2] = me[2] * x + me[6] * y + me[10] * z + me[14];
+          x = na[i * 3]; y = na[i * 3 + 1]; z = na[i * 3 + 2];
+          nx = ne[0] * x + ne[3] * y + ne[6] * z;
+          ny = ne[1] * x + ne[4] * y + ne[7] * z;
+          nz = ne[2] * x + ne[5] * y + ne[8] * z;
+          comp = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+          normal[o] = nx / comp; normal[o + 1] = ny / comp;
+          normal[o + 2] = nz / comp;
+          cor[o] = c.r; cor[o + 1] = c.g; cor[o + 2] = c.b;
+          params[o] = material.roughness;
+          params[o + 1] = material.metalness;
+          params[o + 2] = flat;
+          emissivo[o] = er; emissivo[o + 1] = eg; emissivo[o + 2] = eb;
+          uv[(baseVert + i) * 2] = ua ? ua[i * 2] : 0;
+          uv[(baseVert + i) * 2 + 1] = ua ? ua[i * 2 + 1] : 0;
+        }
+        if (g.index) {
+          var ia = g.index.array;
+          for (i = 0; i < g.index.count; i++) {
+            indices[baseIndice + i] = baseVert + ia[i];
+          }
+          baseIndice += g.index.count;
+        } else {
+          for (i = 0; i < p.count; i++) indices[baseIndice + i] = baseVert + i;
+          baseIndice += p.count;
+        }
+        baseVert += p.count;
+      });
+      var geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(posicao, 3));
+      geo.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
+      geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      geo.setAttribute('color', new THREE.BufferAttribute(cor, 3));
+      geo.setAttribute('aFundidoParams', new THREE.BufferAttribute(params, 3));
+      geo.setAttribute('aFundidoEmissivo',
+        new THREE.BufferAttribute(emissivo, 3));
+      geo.setIndex(new THREE.BufferAttribute(indices, 1));
+      geo.computeBoundingSphere();
+      return geo;
+    }
+    function fundir() {
+      if (fundido) return;
+      fundido = true;
+      /* raízes articuladas: nada funde atravessando uma delas */
+      var raizes = [pernaE.quadril, pernaE.joelho, pernaD.quadril,
+        pernaD.joelho, tronco, cabeca, bracoE.ombro, bracoD.ombro,
+        capa, espada];
+      balancos.forEach(function (b) {
+        if (b.grupo && !b.grupo.isMesh) raizes.push(b.grupo);
+      });
+      if (caudaAtual) raizes.push(caudaAtual);
+      if (orbeFlutuante) raizes.push(orbeFlutuante.grupo);
+      /* peças solo: rosto (expressão) e peito (respiração) e balanços
+         que são a própria mesh (pontas da faixa do monge) */
+      var solos = [rosto, peito];
+      balancos.forEach(function (b) {
+        if (b.grupo && b.grupo.isMesh) solos.push(b.grupo);
+      });
+
+      var grupos = []; /* { raiz, chave, materialBase, itens } */
+      function grupoPara(raiz, mesh) {
+        var chave = chaveFusao(mesh.material);
+        for (var i = 0; i < grupos.length; i++) {
+          if (grupos[i].raiz === raiz && grupos[i].chave === chave) {
+            return grupos[i];
+          }
+        }
+        var g = { raiz: raiz, chave: chave, materialBase: mesh.material, itens: [] };
+        grupos.push(g);
+        return g;
+      }
+      function registrar(mesh) {
+        return {
+          mesh: mesh, pai: mesh.parent,
+          indice: mesh.parent ? mesh.parent.children.indexOf(mesh) : 0
+        };
+      }
+      function visitar(no, raiz, visivel) {
+        var vis = visivel && no.visible !== false;
+        if (raizes.indexOf(no) >= 0) raiz = no;
+        /* mesh com filhos fica (removê-la levaria os filhos junto) */
+        if (no.isMesh && solos.indexOf(no) < 0 && no.children.length === 0) {
+          if (!vis) {
+            /* oculta nesta aparência: sai da árvore, volta no desfundir */
+            pecasRemovidas.push(registrar(no));
+          } else if (fundivel(no)) {
+            grupoPara(raiz, no).itens.push(registrar(no));
+          }
+          /* material não padrão: fica como está */
+        }
+        var filhos = no.children.slice();
+        filhos.forEach(function (filho) { visitar(filho, raiz, vis); });
+      }
+      visitar(corpo, corpo, true);
+
+      var cacheMateriais = {};
+      grupos.forEach(function (g) {
+        if (g.itens.length < 2) return; /* peça única: fica original */
+        var mesh = new THREE.Mesh(
+          geometriaFundida(g.itens, g.raiz),
+          materialFundido(g.materialBase, cacheMateriais));
+        mesh.name = 'fundido';
+        /* sombra: projeta se alguma peça projetava (jogador); NPC tem o
+           castShadow zerado por fora depois, como antes */
+        mesh.castShadow = g.itens.some(function (item) {
+          return item.mesh.castShadow;
+        });
+        mesh.receiveShadow = g.itens.some(function (item) {
+          return item.mesh.receiveShadow;
+        });
+        g.raiz.add(mesh);
+        meshesFundidas.push(mesh);
+        g.itens.forEach(function (item) { pecasRemovidas.push(item); });
+      });
+      pecasRemovidas.forEach(function (item) {
+        if (item.mesh.parent) item.mesh.parent.remove(item.mesh);
+      });
+    }
+    function desfundir() {
+      if (!fundido) return;
+      fundido = false;
+      meshesFundidas.forEach(function (mesh) {
+        if (mesh.parent) mesh.parent.remove(mesh);
+        mesh.geometry.dispose();
+      });
+      meshesFundidas = [];
+      materiaisFundidos.forEach(function (m) { m.dispose(); });
+      materiaisFundidos = [];
+      /* devolve cada original ao pai e índice de onde saiu */
+      pecasRemovidas.slice().sort(function (a, b) {
+        return a.indice - b.indice;
+      }).forEach(function (item) {
+        item.pai.add(item.mesh);
+        var filhos = item.pai.children;
+        filhos.splice(filhos.indexOf(item.mesh), 1);
+        filhos.splice(Math.min(item.indice, filhos.length), 0, item.mesh);
+      });
+      pecasRemovidas = [];
+    }
+
     /* ---------- aplicarAparencia(cfg) ---------- */
     function aplicarAparencia(cfg) {
+      desfundir(); /* originais de volta antes de remontar; refunde no fim */
       cfg = cfg || {};
       var raca = RACAS.indexOf(cfg.raca) >= 0 ? cfg.raca : 'humano';
       var classe = CLASSE_VISUAL[cfg.classe] ? cfg.classe : null;
@@ -2466,6 +2746,7 @@
       montarClasse(normalizado);
 
       aplicarTexturaRosto();
+      fundir(); /* peças estáticas viram poucas meshes por articulação */
       return normalizado;
     }
 
@@ -2569,6 +2850,7 @@
 
     grupo.scale.setScalar(0.94); // altura final ≈ 1,7
     animar(0, 0, false);
+    fundir(); /* aventureiro padrão também nasce fundido */
     /* partes expostas para poses de NPC (sentado, bebendo, tocando...):
        quem usa chama animar() primeiro e depois sobrescreve as rotações */
     return {

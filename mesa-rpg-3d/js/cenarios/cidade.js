@@ -2329,6 +2329,42 @@
         return 0;
       }
 
+      // Performance: funde o estático por material; o que anima fica fora.
+      // (rio/lampiões/brasas/jatos animam só material: fundir não quebra)
+      anim.aguas.forEach(function (a) { util.marcarAnimado(a.mesh); });
+      anim.aneis.forEach(function (a) { util.marcarAnimado(a.mesh); });
+      anim.chamas.forEach(function (c) { util.marcarAnimado(c.mesh); });
+      anim.fumacas.forEach(function (f) {
+        f.puffs.forEach(function (p) { util.marcarAnimado(p.mesh); });
+      });
+      anim.tecidos.forEach(function (t) { util.marcarAnimado(t.mesh); });
+      anim.roupasPenduradas.forEach(function (r) { util.marcarAnimado(r.pivo); });
+      anim.bandeiras.forEach(function (b) { util.marcarAnimado(b.pivo); });
+      anim.placas.forEach(function (p) { util.marcarAnimado(p.pivo); });
+      anim.pombos.forEach(function (p) { util.marcarAnimado([p.g, p.cabeca]); });
+      anim.copas.forEach(function (c) { util.marcarAnimado(c.copa); });
+      anim.nuvens.forEach(function (n) { util.marcarAnimado(n.g); });
+      anim.passaros.forEach(function (p) {
+        util.marcarAnimado(p.g);
+        p.asas.forEach(function (a) { util.marcarAnimado(a.asa); });
+      });
+      util.marcarAnimado([anim.rebolo, anim.sino]);
+      if (anim.cavalo) util.marcarAnimado([anim.cavalo.pescoco, anim.cavalo.rabo]);
+      // dentro dos grupos que se movem, as peças são rígidas: funde lá dentro
+      anim.copas.forEach(function (c) { util.fundirEstaticos(c.copa); });
+      anim.nuvens.forEach(function (n) { util.fundirEstaticos(n.g); });
+      anim.pombos.forEach(function (p) { util.fundirEstaticos(p.g); });
+      anim.passaros.forEach(function (p) { util.fundirEstaticos(p.g); });
+      anim.placas.forEach(function (p) { util.fundirEstaticos(p.pivo); });
+      anim.bandeiras.forEach(function (b) { util.fundirEstaticos(b.pivo); });
+      anim.roupasPenduradas.forEach(function (r) { util.fundirEstaticos(r.pivo); });
+      if (anim.sino) util.fundirEstaticos(anim.sino);
+      if (anim.cavalo) {
+        util.fundirEstaticos(anim.cavalo.pescoco);
+        if (anim.cavalo.rabo) util.fundirEstaticos(anim.cavalo.rabo);
+      }
+      util.fundirEstaticos(grupo);
+
       return {
         grupo: grupo,
         spawn: { x: 0, z: 13, rotY: Math.PI },

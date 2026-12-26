@@ -36,7 +36,7 @@
 
   /* ---------------- renderer / cena / câmera ---------------- */
   var renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(1); // o bloco de qualidade logo abaixo define o valor real
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -65,6 +65,328 @@
   sol.shadow.normalBias = 0.025;
   scene.add(sol);
   scene.add(sol.target);
+
+  /* ================= qualidade adaptativa + celular =================
+     Mede o FPS de verdade (intervalo entre quadros) e desce/sobe degraus
+     de resolução + sombra com histerese: desce se ficar abaixo de ~45 FPS
+     de forma sustentada, só sobe com folga longa perto dos 60. O seletor
+     Automático/Alto/Médio/Baixo fica salvo; no automático o último degrau
+     também fica salvo, para o aparelho já nascer no ponto certo. */
+  var ehToque = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+  var ladoMenorTela = Math.min(window.screen.width || 9999, window.screen.height || 9999);
+  var ehCelular = ehToque && ladoMenorTela <= 600;
+  if (ehToque) document.body.classList.add('toque');
+  if (ehCelular) document.body.classList.add('celular');
+
+  /* QUALIDADE-LOGICA-INICIO — funções puras, sem DOM (testáveis isoladas) */
+  function perfisQualidade(celular, dpr) {
+    var teto = Math.min(dpr || 1, celular ? 1.25 : 1.5);
+    function pr(v) { return Math.max(0.75, Math.min(teto, v)); }
+    return [
+      // 0 alto: teto de resolução; sombra 2048 só no desktop, 1024 no celular
+      { nome: 'alto', pixelRatio: teto, sombras: true, sombraMapa: celular ? 1024 : 2048, sombraSuave: true, sombraRaio: celular ? 15 : 18 },
+      // 1 alto-: quase o teto (nunca abaixo de 1x, para não borrar em
+      // monitor comum), sombra 1024 suave numa câmera apertada (~30 m)
+      { nome: 'alto-', pixelRatio: pr(Math.max(1, teto * 0.87)), sombras: true, sombraMapa: 1024, sombraSuave: true, sombraRaio: 15 },
+      // 2 médio: resolução ~1x, sombra 1024 no PCF comum (mais barato que o suave)
+      { nome: 'medio', pixelRatio: pr(celular ? 0.95 : 1.1), sombras: true, sombraMapa: 1024, sombraSuave: false, sombraRaio: 14 },
+      // 3 baixo: 0.85x, sombra 512 apertada — ainda tem sombra, só mais macia
+      { nome: 'baixo', pixelRatio: pr(0.85), sombras: true, sombraMapa: 512, sombraSuave: false, sombraRaio: 11 },
+      // 4 mínimo (só o automático chega aqui): piso 0.75x e sem sombra do sol
+      { nome: 'minimo', pixelRatio: 0.75, sombras: false, sombraMapa: 0, sombraSuave: false, sombraRaio: 0 }
+    ];
+  }
+
+  function degrauDoModo(modo) {
+    if (modo === 'alto') return 0;
+    if (modo === 'medio') return 2;
+    if (modo === 'baixo') return 3;
+    return null; // automático: quem manda é o controlador de FPS
+  }
+
+  function criarControladorFPS(opcoes) {
+    opcoes = opcoes || {};
+    var limiarBaixo = opcoes.limiarBaixo || 45;   // abaixo disso, sustentado, desce
+    var limiarAlto = opcoes.limiarAlto || 57;     // acima disso, com folga longa, sobe
+    var janelaMs = opcoes.janelaMs || 1200;       // janela de avaliação
+    var degrauMaximo = opcoes.degrauMaximo;
+    var degrau = opcoes.degrauInicial || 0;
+    var emaMs = null;          // média móvel do tempo de quadro
+    var ultimo = null;
+    var inicioJanela = null;
+    var amostras = 0;
+    var ruinsSeguidas = 0;
+    var boasSeguidas = 0;
+    var ultimaTroca = -100000;
+    var ignorarAte = 0;
+
+    return {
+      degrau: function () { return degrau; },
+      fps: function () { return emaMs ? 1000 / emaMs : 0; },
+      ignorarPor: function (ms, agora) {
+        ignorarAte = Math.max(ignorarAte, (agora || 0) + ms);
+        emaMs = null; amostras = 0; inicioJanela = null;
+        ruinsSeguidas = 0; boasSeguidas = 0;
+      },
+      definirDegrau: function (novo, agora) {
+        degrau = Math.max(0, Math.min(degrauMaximo, novo));
+        ultimaTroca = agora || 0;
+        ruinsSeguidas = 0; boasSeguidas = 0;
+        emaMs = null; amostras = 0; inicioJanela = null;
+      },
+      // devolve { degrau, direcao: 'descer'|'subir' } quando troca, senão null
+      registrar: function (agora) {
+        if (ultimo === null) { ultimo = agora; return null; }
+        var dt = agora - ultimo;
+        ultimo = agora;
+        if (agora < ignorarAte) { emaMs = null; amostras = 0; inicioJanela = agora; return null; }
+        if (dt <= 0 || dt > 1000) return null; // aba parada / relógio pulou: não conta
+        var dtContado = Math.min(dt, 120);     // quadro péssimo conta, sem envenenar a média
+        var alfa = 1 - Math.exp(-dtContado / 450);
+        emaMs = emaMs === null ? dtContado : emaMs + (dtContado - emaMs) * alfa;
+        amostras++;
+        if (inicioJanela === null) inicioJanela = agora;
+        if (agora - inicioJanela < janelaMs || amostras < 20) return null;
+        inicioJanela = agora; amostras = 0;
+
+        var fps = 1000 / emaMs;
+        if (fps < limiarBaixo) { ruinsSeguidas++; boasSeguidas = 0; }
+        else if (fps > limiarAlto) { boasSeguidas++; ruinsSeguidas = 0; }
+        else { ruinsSeguidas = 0; boasSeguidas = 0; }
+
+        // desce: 2 janelas ruins seguidas (~2,4 s), ou uma janela horrível
+        // (<18 fps) já; um tranco curto sozinho não derruba a qualidade.
+        // Espera 2 s entre descidas para o aparelho assentar no degrau novo
+        if (degrau < degrauMaximo && agora - ultimaTroca >= 2000 &&
+            (ruinsSeguidas >= 2 || fps < 18)) {
+          degrau = Math.min(degrauMaximo, degrau + (fps < 20 ? 2 : 1));
+          ultimaTroca = agora; ruinsSeguidas = 0; boasSeguidas = 0;
+          return { degrau: degrau, direcao: 'descer', fps: fps };
+        }
+        // sobe: só com ~5 s de folga e 7 s desde a última troca (histerese,
+        // para nunca ficar oscilando entre dois degraus)
+        if (degrau > 0 && boasSeguidas >= 4 && agora - ultimaTroca >= 7000) {
+          degrau--;
+          ultimaTroca = agora; boasSeguidas = 0; ruinsSeguidas = 0;
+          return { degrau: degrau, direcao: 'subir', fps: fps };
+        }
+        return null;
+      }
+    };
+  }
+  /* QUALIDADE-LOGICA-FIM */
+
+  var CHAVE_QUALIDADE_MODO = 'mesa-rpg-3d:qualidade-modo';
+  var CHAVE_QUALIDADE_DEGRAU = 'mesa-rpg-3d:qualidade-degrau';
+  var NOMES_MODO_QUALIDADE = {
+    automatico: 'Automático', alto: 'Alto', medio: 'Médio', baixo: 'Baixo'
+  };
+  var perfis = perfisQualidade(ehCelular, window.devicePixelRatio || 1);
+  // nascimento: celular já em 1.25x com sombra média (degrau 0 dele);
+  // desktop um degrau abaixo do teto (sombra 1024) e sobe sozinho se sobrar
+  var degrauInicialAuto = ehCelular ? 0 : 1;
+
+  function lerGuardadoQualidade(chave) {
+    try { return window.localStorage.getItem(chave); } catch (e) { return null; }
+  }
+  function guardarQualidade(chave, valor) {
+    try { window.localStorage.setItem(chave, String(valor)); } catch (e) { /* sem storage: segue */ }
+  }
+
+  var modoQualidade = lerGuardadoQualidade(CHAVE_QUALIDADE_MODO);
+  if (!NOMES_MODO_QUALIDADE[modoQualidade]) modoQualidade = 'automatico';
+  var degrauSalvo = parseInt(lerGuardadoQualidade(CHAVE_QUALIDADE_DEGRAU), 10);
+  var degrauAtual = degrauDoModo(modoQualidade);
+  if (degrauAtual === null) {
+    degrauAtual = (degrauSalvo >= 0 && degrauSalvo < perfis.length)
+      ? degrauSalvo : degrauInicialAuto;
+  }
+
+  var controladorFPS = criarControladorFPS({
+    degrauInicial: degrauAtual,
+    degrauMaximo: perfis.length - 1
+  });
+
+  var avisoQualidadeEl = document.getElementById('aviso-qualidade');
+  var avisoQualidadeTimeout = null;
+  function mostrarAvisoQualidade(texto) {
+    if (!avisoQualidadeEl) return;
+    avisoQualidadeEl.textContent = texto;
+    avisoQualidadeEl.classList.remove('oculto');
+    clearTimeout(avisoQualidadeTimeout);
+    avisoQualidadeTimeout = setTimeout(function () {
+      avisoQualidadeEl.classList.add('oculto');
+    }, 3600);
+  }
+
+  var chipsQualidade = Array.prototype.slice.call(
+    document.querySelectorAll('#seletor-qualidade .chip-qualidade[data-qualidade]'));
+  var botaoQualidadeHud = document.getElementById('botao-qualidade-hud');
+  var infoQualidadeMenu = document.getElementById('menu-qualidade-info');
+
+  function atualizarRotulosQualidade() {
+    chipsQualidade.forEach(function (chip) {
+      chip.classList.toggle('selecionado',
+        chip.getAttribute('data-qualidade') === modoQualidade);
+    });
+    if (botaoQualidadeHud) {
+      botaoQualidadeHud.textContent =
+        '⚙ Qualidade: ' + NOMES_MODO_QUALIDADE[modoQualidade];
+    }
+  }
+
+  /* Alguns cenários têm o próprio sol com sombra 2048 (floresta, ilha,
+     cidade, navio) além do sol do núcleo: são dois mapas de sombra por
+     quadro. O perfil manda nos dois — tamanho do mapa e liga/desliga —
+     sem mexer na câmera de sombra que cada cenário desenhou. */
+  var luzesSombraCenario = [];
+  function aplicarSombrasDoPerfil() {
+    var perfil = perfis[degrauAtual];
+    sol.castShadow = perfil.sombras;
+    if (perfil.sombras) {
+      if (sol.shadow.mapSize.x !== perfil.sombraMapa) {
+        sol.shadow.mapSize.set(perfil.sombraMapa, perfil.sombraMapa);
+        if (sol.shadow.map) { sol.shadow.map.dispose(); sol.shadow.map = null; }
+      }
+      var r = perfil.sombraRaio;
+      sol.shadow.camera.left = -r; sol.shadow.camera.right = r;
+      sol.shadow.camera.top = r; sol.shadow.camera.bottom = -r;
+      sol.shadow.camera.near = 1;
+      sol.shadow.camera.far = 60;
+      sol.shadow.camera.updateProjectionMatrix();
+      sol.shadow.radius = 1.5; // só o PCF comum usa; amacia sem custo do suave
+    }
+    luzesSombraCenario.forEach(function (luz) {
+      luz.castShadow = perfil.sombras;
+      if (perfil.sombras && luz.shadow.mapSize.x !== perfil.sombraMapa) {
+        luz.shadow.mapSize.set(perfil.sombraMapa, perfil.sombraMapa);
+        if (luz.shadow.map) { luz.shadow.map.dispose(); luz.shadow.map = null; }
+      }
+    });
+  }
+  function registrarLuzesSombra(grupo) {
+    luzesSombraCenario = [];
+    grupo.traverse(function (obj) {
+      if (obj.isDirectionalLight && obj.castShadow) luzesSombraCenario.push(obj);
+    });
+    aplicarSombrasDoPerfil();
+  }
+
+  function aplicarQualidade(origem) {
+    var perfil = perfis[degrauAtual];
+    renderer.setPixelRatio(perfil.pixelRatio);
+    renderer.setSize(window.innerWidth, window.innerHeight);
+
+    var tipoSombra = perfil.sombraSuave ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+    if (renderer.shadowMap.type !== tipoSombra) {
+      renderer.shadowMap.type = tipoSombra;
+      // trocar o tipo de sombra exige recompilar os materiais uma vez
+      scene.traverse(function (obj) {
+        if (!obj.material) return;
+        (Array.isArray(obj.material) ? obj.material : [obj.material])
+          .forEach(function (m) { m.needsUpdate = true; });
+      });
+    }
+    aplicarSombrasDoPerfil();
+
+    document.body.classList.toggle('qualidade-alta', degrauAtual <= 1);
+    document.body.classList.toggle('qualidade-media', degrauAtual === 2);
+    document.body.classList.toggle('qualidade-baixa', degrauAtual >= 3);
+
+    if (modoQualidade === 'automatico') {
+      guardarQualidade(CHAVE_QUALIDADE_DEGRAU, degrauAtual);
+    }
+    atualizarRotulosQualidade();
+    controladorFPS.ignorarPor(500, performance.now());
+    if (origem === 'auto-descer') {
+      mostrarAvisoQualidade('⚡ qualidade ajustada pra rodar liso');
+    }
+  }
+
+  function definirModoQualidade(modo) {
+    if (!NOMES_MODO_QUALIDADE[modo]) return;
+    modoQualidade = modo;
+    guardarQualidade(CHAVE_QUALIDADE_MODO, modo);
+    var degrau = degrauDoModo(modo);
+    if (degrau === null) {
+      var salvo = parseInt(lerGuardadoQualidade(CHAVE_QUALIDADE_DEGRAU), 10);
+      degrau = (salvo >= 0 && salvo < perfis.length) ? salvo : degrauInicialAuto;
+    }
+    degrauAtual = degrau;
+    controladorFPS.definirDegrau(degrau, performance.now());
+    aplicarQualidade('manual');
+  }
+
+  chipsQualidade.forEach(function (chip) {
+    chip.addEventListener('click', function () {
+      definirModoQualidade(chip.getAttribute('data-qualidade'));
+      chip.blur();
+    });
+  });
+  if (botaoQualidadeHud) {
+    botaoQualidadeHud.addEventListener('click', function () {
+      var ordem = ['automatico', 'alto', 'medio', 'baixo'];
+      var proximo = ordem[(ordem.indexOf(modoQualidade) + 1) % ordem.length];
+      definirModoQualidade(proximo);
+      mostrarAvisoQualidade('⚙ qualidade: ' + NOMES_MODO_QUALIDADE[proximo].toLowerCase());
+      botaoQualidadeHud.blur();
+    });
+  }
+
+  /* tela cheia + deitar o celular (com try/catch: iOS Safari não deixa
+     travar a orientação e nem todo navegador aceita fullscreen de página) */
+  function pedirTelaCheiaPaisagem() {
+    var el = document.documentElement;
+    function travarPaisagem() {
+      if (window.screen && screen.orientation && screen.orientation.lock) {
+        var p = screen.orientation.lock('landscape');
+        if (p && p.catch) p.catch(function () { /* recusado: o overlay orienta */ });
+      }
+    }
+    if (document.fullscreenElement) { travarPaisagem(); return; }
+    var pedido = null;
+    try {
+      if (el.requestFullscreen) pedido = el.requestFullscreen({ navigationUI: 'hide' });
+      else if (el.webkitRequestFullscreen) pedido = el.webkitRequestFullscreen();
+    } catch (e) {
+      try { pedido = el.requestFullscreen(); } catch (e2) { pedido = null; }
+    }
+    if (pedido && pedido.then) {
+      pedido.then(travarPaisagem).catch(function () {
+        // alguns navegadores recusam as opções: tenta do jeito simples
+        try {
+          var simples = el.requestFullscreen();
+          if (simples && simples.then) simples.then(travarPaisagem).catch(function () {});
+        } catch (e) { /* segue sem tela cheia */ }
+      });
+    } else if (el.requestFullscreen || el.webkitRequestFullscreen) {
+      setTimeout(travarPaisagem, 350);
+    } else if (ehToque) {
+      mostrarAviso('📱 Neste navegador não dá para travar a tela cheia — vira o celular na mão; se quiser, adiciona a página à Tela de Início.');
+    }
+  }
+  ['botao-tela-cheia-menu', 'botao-tela-cheia-hud', 'botao-vire-tela-cheia']
+    .forEach(function (id) {
+      var botao = document.getElementById(id);
+      if (botao) botao.addEventListener('click', pedirTelaCheiaPaisagem);
+    });
+
+  /* tela "vire o celular": só aparelho touch pequeno em retrato.
+     Desktop (mouse) nunca vê, mesmo com a janela estreita. */
+  var telaVireCelular = document.getElementById('tela-vire-celular');
+  var pedindoPaisagem = false;
+  function atualizarOrientacao() {
+    var retrato = window.innerHeight > window.innerWidth;
+    document.body.classList.toggle('retrato', retrato);
+    document.body.classList.toggle('paisagem', !retrato);
+    pedindoPaisagem = ehToque && retrato && ladoMenorTela <= 600;
+    if (telaVireCelular) {
+      telaVireCelular.classList.toggle('visivel', pedindoPaisagem);
+    }
+    if (pedindoPaisagem) controladorFPS.ignorarPor(500, performance.now());
+  }
+  atualizarOrientacao();
+  aplicarQualidade('inicial');
 
   /* ---------------- jogador ---------------- */
   var personagem = window.criarPersonagem(THREE, window.util);
@@ -120,6 +442,7 @@
     dados.colisores = dados.colisores || [];
     dados.pontosInteresse = dados.pontosInteresse || [];
     scene.add(dados.grupo);
+    registrarLuzesSombra(dados.grupo); // o sol do cenário obedece ao perfil
 
     scene.background = new THREE.Color(
       dados.ceu !== undefined ? dados.ceu : 0x0b0608
@@ -155,6 +478,9 @@
     cameraOrbita.pitch = 0.40;
     posicionarCamera(1); // sem suavização: encaixa direto
     desenharMinimapa();
+    // construir cenário compila shader e trava um instante: esse tranco
+    // não é o desempenho real, então o medidor de FPS ignora o começo
+    controladorFPS.ignorarPor(900, performance.now());
     return true;
   }
 
@@ -182,35 +508,96 @@
   var cameraOrbita = { yaw: Math.PI, pitch: 0.40, distancia: 8.5 };
   var alvoCamera = new THREE.Vector3(0, 1.4, 0);
 
+  var destinoCamera = new THREE.Vector3(); // reaproveitados: nada de alocar por quadro
+  var alvoDestinoCamera = new THREE.Vector3();
   function posicionarCamera(suavidade) {
     var cp = Math.cos(cameraOrbita.pitch);
-    var destino = new THREE.Vector3(
+    destinoCamera.set(
       jogador.pos.x + Math.sin(cameraOrbita.yaw) * cp * cameraOrbita.distancia,
       jogador.pos.y + Math.sin(cameraOrbita.pitch) * cameraOrbita.distancia + 0.6,
       jogador.pos.z + Math.cos(cameraOrbita.yaw) * cp * cameraOrbita.distancia
     );
     var pisoCamera = jogador.soloY + 0.45;
-    if (destino.y < pisoCamera) destino.y = pisoCamera; // nunca abaixo do chão
+    if (destinoCamera.y < pisoCamera) destinoCamera.y = pisoCamera; // nunca abaixo do chão
     if (suavidade >= 1) {
-      camera.position.copy(destino);
+      camera.position.copy(destinoCamera);
     } else {
-      camera.position.lerp(destino, suavidade);
+      camera.position.lerp(destinoCamera, suavidade);
     }
-    var alvoDestino = new THREE.Vector3(jogador.pos.x, jogador.pos.y + alturaOlho, jogador.pos.z);
-    if (suavidade >= 1) alvoCamera.copy(alvoDestino);
-    else alvoCamera.lerp(alvoDestino, Math.min(1, suavidade * 1.6));
+    alvoDestinoCamera.set(jogador.pos.x, jogador.pos.y + alturaOlho, jogador.pos.z);
+    if (suavidade >= 1) alvoCamera.copy(alvoDestinoCamera);
+    else alvoCamera.lerp(alvoDestinoCamera, Math.min(1, suavidade * 1.6));
     camera.lookAt(alvoCamera);
   }
 
-  var ponteiros = {};       // ponteiros ativos no canvas (arrastar / pinça)
+  /* joystick virtual flutuante: nasce onde o polegar esquerdo encosta
+     (metade esquerda, parte de baixo), com zona morta; a metade direita
+     arrasta a câmera. No mouse nada muda: arrastar gira a câmera. */
+  var joystick = { x: 0, y: 0, ativo: false, id: null, baseX: 0, baseY: 0 };
+  var correrToque = false; // botão correr (liga/desliga) do celular
+  var botaoCorrerEl = null;
+  var joystickBase = document.getElementById('joystick');
+  var joystickBolinha = document.getElementById('joystick-bolinha');
+
+  function iniciarJoystick(e) {
+    var raio = (joystickBase.offsetWidth || 124) / 2;
+    joystick.id = e.pointerId;
+    joystick.ativo = true;
+    joystick.baseX = limitar(e.clientX, raio + 4, window.innerWidth * 0.52);
+    joystick.baseY = limitar(e.clientY, raio + 4, window.innerHeight - raio - 4);
+    joystickBase.classList.add('flutuante');
+    joystickBase.style.left = (joystick.baseX - raio) + 'px';
+    joystickBase.style.top = (joystick.baseY - raio) + 'px';
+    joystickBase.style.bottom = 'auto';
+    moverJoystick(e);
+  }
+  function moverJoystick(e) {
+    var max = (joystickBase.offsetWidth || 124) / 2 - 14;
+    var dx = e.clientX - joystick.baseX;
+    var dy = e.clientY - joystick.baseY;
+    var d = Math.hypot(dx, dy);
+    if (d > max) { dx = dx / d * max; dy = dy / d * max; d = max; }
+    var magnitude = max > 0 ? d / max : 0;
+    var zonaMorta = 0.14;
+    if (magnitude < zonaMorta || d === 0) {
+      joystick.x = 0; joystick.y = 0;
+    } else {
+      // reescala depois da zona morta: encostar de leve anda devagar,
+      // empurrar até a borda chega em 1 (e aí corre, como antes)
+      var escala = ((magnitude - zonaMorta) / (1 - zonaMorta)) / magnitude;
+      joystick.x = (dx / max) * escala;
+      joystick.y = (dy / max) * escala;
+    }
+    joystickBolinha.style.transform =
+      'translate(calc(-50% + ' + dx + 'px), calc(-50% + ' + dy + 'px))';
+  }
+  function soltarJoystick() {
+    joystick.id = null;
+    joystick.x = 0; joystick.y = 0; joystick.ativo = false;
+    joystickBase.classList.remove('flutuante');
+    joystickBase.style.left = '';
+    joystickBase.style.top = '';
+    joystickBase.style.bottom = '';
+    joystickBolinha.style.transform = 'translate(-50%, -50%)';
+  }
+
+  var ponteiros = {};       // ponteiros da câmera no canvas (arrastar / pinça)
   var ultimoPinch = 0;
 
   canvas.addEventListener('pointerdown', function (e) {
-    ponteiros[e.pointerId] = { x: e.clientX, y: e.clientY };
-    canvas.setPointerCapture(e.pointerId);
     if (document.activeElement === campoComando) campoComando.blur();
+    if (e.pointerType === 'touch' && estado === 'mundo' && joystick.id === null &&
+        e.clientX < window.innerWidth * 0.42 &&
+        e.clientY > window.innerHeight * 0.30) {
+      iniciarJoystick(e);
+      try { canvas.setPointerCapture(e.pointerId); } catch (erro) { /* segue */ }
+      return;
+    }
+    ponteiros[e.pointerId] = { x: e.clientX, y: e.clientY, tipo: e.pointerType };
+    try { canvas.setPointerCapture(e.pointerId); } catch (erro) { /* segue */ }
   });
   canvas.addEventListener('pointermove', function (e) {
+    if (e.pointerId === joystick.id) { moverJoystick(e); return; }
     var p = ponteiros[e.pointerId];
     if (!p) return;
     var ids = Object.keys(ponteiros);
@@ -228,10 +615,12 @@
     var dx = e.clientX - p.x;
     var dy = e.clientY - p.y;
     p.x = e.clientX; p.y = e.clientY;
-    cameraOrbita.yaw -= dx * 0.0052;
-    cameraOrbita.pitch = limitar(cameraOrbita.pitch + dy * 0.0042, 0.06, 1.32);
+    var sensibilidade = p.tipo === 'touch' ? 0.0062 : 0.0052;
+    cameraOrbita.yaw -= dx * sensibilidade;
+    cameraOrbita.pitch = limitar(cameraOrbita.pitch + dy * sensibilidade * 0.82, 0.06, 1.32);
   });
   function soltarPonteiro(e) {
+    if (e.pointerId === joystick.id) soltarJoystick();
     delete ponteiros[e.pointerId];
     if (Object.keys(ponteiros).length < 2) ultimoPinch = 0;
   }
@@ -245,10 +634,9 @@
   }, { passive: false });
   canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
 
-  /* ---------------- teclado / joystick ---------------- */
+  /* ---------------- teclado / botões de toque ---------------- */
   var teclas = {};
   var puloPedido = false;
-  var joystick = { x: 0, y: 0, ativo: false };
 
   function digitando() {
     if (document.activeElement === campoComando) return true;
@@ -275,39 +663,45 @@
   window.addEventListener('keyup', function (e) { teclas[e.code] = false; });
   window.addEventListener('blur', function () { teclas = {}; });
 
-  (function ligarJoystick() {
-    var base = document.getElementById('joystick');
-    var bolinha = document.getElementById('joystick-bolinha');
-    var idAtivo = null;
-    function atualizar(e) {
-      var r = base.getBoundingClientRect();
-      var dx = e.clientX - (r.left + r.width / 2);
-      var dy = e.clientY - (r.top + r.height / 2);
-      var max = r.width / 2 - 8;
-      var d = Math.hypot(dx, dy);
-      if (d > max) { dx = dx / d * max; dy = dy / d * max; }
-      joystick.x = dx / max;
-      joystick.y = dy / max;
-      bolinha.style.transform = 'translate(calc(-50% + ' + dx + 'px), calc(-50% + ' + dy + 'px))';
-    }
-    function soltar() {
-      idAtivo = null;
-      joystick.x = 0; joystick.y = 0; joystick.ativo = false;
-      bolinha.style.transform = 'translate(-50%, -50%)';
-    }
-    base.addEventListener('pointerdown', function (e) {
-      idAtivo = e.pointerId; joystick.ativo = true;
-      base.setPointerCapture(e.pointerId);
-      atualizar(e);
+  (function ligarControlesToque() {
+    // encostar na base fixa também começa o joystick (ele flutua até o dedo)
+    joystickBase.addEventListener('pointerdown', function (e) {
+      if (joystick.id !== null || estado !== 'mundo') return;
+      e.preventDefault();
+      iniciarJoystick(e);
+      try { joystickBase.setPointerCapture(e.pointerId); } catch (erro) { /* segue */ }
     });
-    base.addEventListener('pointermove', function (e) { if (e.pointerId === idAtivo) atualizar(e); });
-    base.addEventListener('pointerup', soltar);
-    base.addEventListener('pointercancel', soltar);
+    joystickBase.addEventListener('pointermove', function (e) {
+      if (e.pointerId === joystick.id) moverJoystick(e);
+    });
+    joystickBase.addEventListener('pointerup', function (e) {
+      if (e.pointerId === joystick.id) soltarJoystick();
+    });
+    joystickBase.addEventListener('pointercancel', function (e) {
+      if (e.pointerId === joystick.id) soltarJoystick();
+    });
 
     var botaoPular = document.getElementById('botao-pular');
     botaoPular.addEventListener('pointerdown', function (e) {
       e.preventDefault();
       puloPedido = true;
+    });
+
+    botaoCorrerEl = document.getElementById('botao-correr');
+    var botaoCorrer = botaoCorrerEl;
+    botaoCorrer.addEventListener('pointerdown', function (e) {
+      e.preventDefault();
+      correrToque = !correrToque;
+      botaoCorrer.classList.toggle('ativo', correrToque);
+      botaoCorrer.setAttribute('aria-pressed', correrToque ? 'true' : 'false');
+    });
+
+    var botaoConversar = document.getElementById('botao-conversar');
+    botaoConversar.addEventListener('pointerdown', function (e) {
+      e.preventDefault();
+      if (estado === 'mundo' && window.NPCS && window.NPCS.interagir(jogador.pos)) {
+        pontoAtual = null; // força o balão a mostrar a fala nova
+      }
     });
   })();
 
@@ -335,7 +729,7 @@
     }
 
     var intensidade = Math.min(1, Math.hypot(frente, lado));
-    var correndo = !!(teclas.ShiftLeft || teclas.ShiftRight) ||
+    var correndo = !!(teclas.ShiftLeft || teclas.ShiftRight) || correrToque ||
       (joystick.ativo && intensidade > 0.92);
     var velocidadeMax = (correndo ? velCorrer : velAndar) * intensidade;
 
@@ -471,10 +865,15 @@
   }
 
   /* ---------------- pontos de interesse ---------------- */
+  var botaoConversarEl = document.getElementById('botao-conversar');
   function atualizarPontosInteresse() {
     if (!atual) return;
     if (estado === 'mundo' && window.NPCS) {
       var textoNPC = window.NPCS.textoProximo(jogador.pos);
+      // botão conversar acende quando tem alguém para conversar por perto
+      if (botaoConversarEl) {
+        botaoConversarEl.classList.toggle('destaque', !!textoNPC);
+      }
       if (textoNPC) {
         if (balaoEl.textContent !== textoNPC) balaoEl.textContent = textoNPC;
         balaoEl.classList.remove('oculto');
@@ -724,6 +1123,18 @@
   window.MESA = {
     trocarCenario: trocarCenario,
     mostrarAviso: mostrarAviso,
+    definirQualidade: definirModoQualidade,
+    pedirTelaCheiaPaisagem: pedirTelaCheiaPaisagem,
+    qualidade: function () {
+      return {
+        modo: modoQualidade,
+        degrau: degrauAtual,
+        perfil: perfis[degrauAtual],
+        fps: controladorFPS.fps(),
+        celular: ehCelular,
+        toque: ehToque
+      };
+    },
     entrarNoMundo: function (personagemSalvo, ficha, sala) {
       estado = 'mundo';
       teclas = {};
@@ -776,6 +1187,12 @@
     voltarAoMenu: function () {
       estado = 'menu';
       teclas = {};
+      correrToque = false;
+      if (botaoCorrerEl) {
+        botaoCorrerEl.classList.remove('ativo');
+        botaoCorrerEl.setAttribute('aria-pressed', 'false');
+      }
+      soltarJoystick();
     }
   };
 
@@ -785,12 +1202,50 @@
   var tempoMapa = 0;
   var rodando = true;
   var idQuadro = null;
+  var contadorQuadros = 0;
+  var criacaoEstavaAberta = false;
+  var ultimoInfoQualidade = 0;
+  var telaCriacaoEl = document.getElementById('tela-criacao');
 
-  function quadro() {
+  function quadro(agora) {
     if (!rodando) return;
     idQuadro = requestAnimationFrame(quadro);
     var dt = Math.min(relogio.getDelta(), 0.05);
     tempo += dt;
+    contadorQuadros++;
+
+    /* com o criador aberto, a prévia 3D dele já usa a GPU: o mundo atrás
+       renderiza em meia taxa (a vitrine continua viva) e o medidor de FPS
+       pausa, para a prévia não derrubar a qualidade do mundo */
+    var criacaoAberta = telaCriacaoEl &&
+      !telaCriacaoEl.classList.contains('escondido');
+    if (criacaoAberta !== criacaoEstavaAberta) {
+      criacaoEstavaAberta = criacaoAberta;
+      controladorFPS.ignorarPor(600, performance.now());
+    }
+    var pularRender = criacaoAberta && contadorQuadros % 2 === 0;
+
+    if (typeof agora === 'number' && !criacaoAberta && !pedindoPaisagem) {
+      var troca = controladorFPS.registrar(agora);
+      if (troca && modoQualidade === 'automatico') {
+        degrauAtual = troca.degrau;
+        aplicarQualidade(troca.direcao === 'descer' ? 'auto-descer' : 'auto-subir');
+      }
+    }
+    if (typeof agora === 'number' && agora - ultimoInfoQualidade > 1000) {
+      ultimoInfoQualidade = agora;
+      if (infoQualidadeMenu && estado === 'menu') {
+        var fpsAtual = Math.round(controladorFPS.fps());
+        infoQualidadeMenu.textContent = fpsAtual > 0
+          ? fpsAtual + ' fps · resolução ' +
+            perfis[degrauAtual].pixelRatio.toFixed(2).replace('.', ',') + '× · ' +
+            (perfis[degrauAtual].sombras
+              ? 'sombra ' + perfis[degrauAtual].sombraMapa
+              : 'sem sombra do sol') +
+            (modoQualidade === 'automatico' ? ' · ajustando sozinho' : '')
+          : 'o automático mede o desempenho e ajusta sozinho para rodar liso';
+      }
+    }
 
     var velocidade = 0;
     if (estado === 'mundo') {
@@ -806,20 +1261,25 @@
     if (window.NPCS) window.NPCS.atualizar(tempo, dt, jogador.pos);
     atualizarPontosInteresse();
 
-    // sol acompanha o jogador para a sombra não acabar
-    sol.position.set(jogador.pos.x + 14, jogador.pos.y + 22, jogador.pos.z + 9);
-    sol.target.position.set(jogador.pos.x, jogador.pos.y, jogador.pos.z);
+    // sol acompanha o jogador para a sombra não acabar; a posição é
+    // encaixada numa grade fina para a sombra não "nadar" ao andar
+    var gradeSombra = 0.06;
+    var solX = Math.round(jogador.pos.x / gradeSombra) * gradeSombra;
+    var solZ = Math.round(jogador.pos.z / gradeSombra) * gradeSombra;
+    sol.position.set(solX + 14, jogador.pos.y + 22, solZ + 9);
+    sol.target.position.set(solX, jogador.pos.y, solZ);
     sol.target.updateMatrixWorld();
 
     posicionarCamera(1 - Math.exp(-7.5 * dt));
 
     tempoMapa += dt;
-    if (tempoMapa > 0.12) {
+    var intervaloMapa = ehCelular || degrauAtual >= 3 ? 0.25 : 0.12;
+    if (tempoMapa > intervaloMapa && !criacaoAberta) {
       tempoMapa = 0;
       desenharMinimapa();
     }
 
-    renderer.render(scene, camera);
+    if (!pularRender) renderer.render(scene, camera);
   }
 
   document.addEventListener('visibilitychange', function () {
@@ -830,16 +1290,27 @@
     } else if (!rodando) {
       rodando = true;
       relogio.getDelta(); // descarta o tempo parado
+      controladorFPS.ignorarPor(700, performance.now());
       quadro();
     }
   });
 
-  window.addEventListener('resize', function () {
+  function ajustarTela() {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
+    // mantém o pixelRatio do degrau atual (nada de voltar para 2x ao girar)
+    renderer.setPixelRatio(perfis[degrauAtual].pixelRatio);
     renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    atualizarOrientacao();
+    controladorFPS.ignorarPor(700, performance.now());
+  }
+  window.addEventListener('resize', ajustarTela);
+  window.addEventListener('orientationchange', function () {
+    setTimeout(ajustarTela, 60); // alguns navegadores avisam antes de girar
   });
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', ajustarTela);
+  }
 
   /* ---------------- início: taberna ---------------- */
   construirCenario('taberna');

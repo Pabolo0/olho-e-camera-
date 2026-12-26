@@ -522,7 +522,7 @@ window.CENARIOS['caverna'] = {
       mancha.rotation.x = -Math.PI / 2;
       var luz = null;
       if (comLuz) {
-        luz = new THREE.PointLight(t.luz, 30, 17, 2);
+        luz = new THREE.PointLight(t.luz, 30, 14, 2); // alcance enxuto (decay 2: além disso quase não ilumina)
         luz.position.set(x, (yBase || 0) + 1.7 * escala, z);
         grupo.add(luz);
       }
@@ -577,7 +577,7 @@ window.CENARIOS['caverna'] = {
       blending: THREE.AdditiveBlending, depthWrite: false
     }), 0, 0.05, 0.8, 4.2, 4.2, 1);
     manchaGigante.rotation.x = -Math.PI / 2;
-    var luzGigante = new THREE.PointLight(0x9b4dff, 55, 24, 2);
+    var luzGigante = new THREE.PointLight(0x9b4dff, 55, 20, 2);
     luzGigante.position.set(0, 3.4, -11.6);
     grupo.add(luzGigante);
     cristaisAnim.push({
@@ -725,7 +725,7 @@ window.CENARIOS['caverna'] = {
       chamaG.add(faiscas);
       var luz = null;
       if (opcoes.comLuz !== false) {
-        luz = new THREE.PointLight(0xff7a26, 26, 16, 2);
+        luz = new THREE.PointLight(0xff7a26, 26, 13, 2);
         luz.position.set(0, 2.5, 0.7);
         g.add(luz);
       }
@@ -1483,7 +1483,7 @@ window.CENARIOS['caverna'] = {
       aglomeradoCristais(-28.6, -27.5, 1.0, 'ciano', false, 7);
       aglomeradoCristais(-45.5, -14.5, 0.85, 'ciano', false, 6);
       tocha(-29.7, -16.6, { comLuz: false, alvoX: LAGO.x, alvoZ: LAGO.z });
-      var luzLago = new THREE.PointLight(0x2fa8d8, 34, 21, 2);
+      var luzLago = new THREE.PointLight(0x2fa8d8, 34, 17, 2);
       luzLago.position.set(cam.x, 3.4, cam.z);
       grupo.add(luzLago);
       cristalMarcador(-27.5, -22.5, 1.15, 0x2fd4ff);
@@ -1644,7 +1644,7 @@ window.CENARIOS['caverna'] = {
       }), cam.x + ux * 1.7, 0.035, cam.z + uz * 1.7, 2.1, 2.9, 1);
       manchaDesab.rotation.x = -Math.PI / 2;
       manchaDesab.rotation.z = -tunel.ang;
-      var luzDesab = new THREE.PointLight(0x9fc8ff, 18, 14, 2);
+      var luzDesab = new THREE.PointLight(0x9fc8ff, 18, 12, 2);
       luzDesab.position.set(pilhaX - ux * 2.2, 3.0, pilhaZ - uz * 2.2);
       grupo.add(luzDesab);
       // placa de perigo fincada antes da pilha
@@ -1836,6 +1836,22 @@ window.CENARIOS['caverna'] = {
       }
       poeiraNova.position.y = Math.sin(t * 0.3 + 1) * 0.22;
     }
+
+    // Performance: funde o estático por material; o que anima fica fora.
+    // (cristais/cogumelos/poça/lago animam só material: fundir não quebra;
+    // halo/mancha são transparentes sem depthWrite e já ficariam fora)
+    chamas.forEach(function (c) {
+      util.marcarAnimado([c.grupo, c.externa, c.media, c.interna, c.halo]);
+    });
+    morcegos.forEach(function (m) { util.marcarAnimado([m.grupo, m.asaDir, m.asaEsq]); });
+    gotas.forEach(function (g) { util.marcarAnimado(g.mesh); });
+    aneis.forEach(function (a) { util.marcarAnimado(a.mesh); });
+    cristaisAnim.forEach(function (c) { util.marcarAnimado([c.halo, c.mancha]); });
+    util.marcarAnimado(runas);
+    // dentro dos grupos que se movem, o resto é rígido: funde lá dentro
+    chamas.forEach(function (c) { util.fundirEstaticos(c.grupo); });
+    morcegos.forEach(function (m) { util.fundirEstaticos(m.grupo); });
+    util.fundirEstaticos(grupo);
 
     return {
       grupo: grupo,

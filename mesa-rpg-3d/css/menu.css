@@ -944,3 +944,190 @@ input[type="range"]::-moz-range-thumb {
   .botao-grande-icone { font-size: 28px; }
   .botao-grande-texto strong { font-size: 18px; }
 }
+
+/* ================= qualidade gráfica (menu + HUD) ================= */
+.menu-qualidade { margin-top: 22px; }
+#seletor-qualidade {
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 7px;
+  margin-top: 9px;
+}
+.chip-qualidade {
+  appearance: none; cursor: pointer;
+  border: 1px solid rgba(245,230,200,0.24);
+  background: rgba(255,255,255,0.05);
+  color: var(--creme);
+  font-family: inherit; font-size: 13px; font-weight: 600;
+  padding: 8px 15px; border-radius: 999px;
+  transition: transform 0.14s ease, background 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+.chip-qualidade:hover {
+  transform: translateY(-1px); border-color: rgba(224,52,47,0.7);
+  background: rgba(74,10,11,0.6);
+}
+.chip-qualidade.selecionado {
+  background: linear-gradient(180deg, var(--vermelho), var(--vinho));
+  border-color: rgba(255,180,170,0.6); color: #fff5ea;
+  box-shadow: 0 6px 20px rgba(224,52,47,0.45);
+}
+.chip-tela-cheia { border-color: rgba(232,201,143,0.5); color: var(--dourado-claro); }
+#menu-qualidade-info {
+  margin-top: 9px; font-size: 12px; color: var(--creme-fraco);
+  letter-spacing: 0.02em; min-height: 16px;
+}
+
+#hud-qualidade-linha { display: flex; gap: 7px; margin-top: 7px; }
+#hud-qualidade-linha button {
+  appearance: none; cursor: pointer;
+  border: 1px solid rgba(245,230,200,0.2);
+  background: rgba(255,255,255,0.04);
+  color: var(--creme-fraco);
+  font-family: inherit; font-size: 11.5px; font-weight: 600;
+  padding: 6px 8px; border-radius: 10px;
+  transition: all 0.14s ease; white-space: nowrap;
+}
+#botao-qualidade-hud { flex: 1; }
+#botao-tela-cheia-hud { flex: none; width: 38px; font-size: 14px; }
+#hud-qualidade-linha button:hover {
+  background: rgba(152,20,21,0.55); border-color: rgba(224,52,47,0.7);
+  color: var(--creme);
+}
+
+/* degrau baixo de qualidade: sem desfoque de fundo (caro no celular) */
+body.qualidade-baixa .cartao-tela,
+body.qualidade-baixa #criacao-cartao,
+body.qualidade-baixa #ficha-cartao {
+  backdrop-filter: none; -webkit-backdrop-filter: none;
+  background: rgba(16, 8, 9, 0.94);
+}
+body.qualidade-baixa .tela-overlay {
+  backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+
+/* rolagem dos menus no dedo, sem arrastar a página atrás */
+.tela-overlay { touch-action: pan-y; overscroll-behavior: contain; }
+.cartao-tela, #criacao-coluna-etapas, #ficha-cartao {
+  -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+}
+
+/* ================= toque: alvos grandes e HUD compacto ================= */
+@media (pointer: coarse) {
+  .botao-principal, .botao-fantasma { min-height: 46px; }
+  .chip-cenario, .chip-metodo, .chip-opcao, .chip-pericia, .chip-qualidade {
+    min-height: 42px; padding: 10px 16px;
+  }
+  .botao-voltar-tela { min-height: 40px; padding: 9px 16px; }
+  .amostra-cor { width: 38px; height: 38px; }
+  input[type="range"] { height: 34px; }
+  input[type="range"]::-webkit-slider-thumb { width: 26px; height: 26px; margin-top: -10px; }
+  #botao-fechar-ficha, #botao-fechar-dados { width: 40px; height: 40px; }
+
+  /* painel do personagem logo abaixo do nome do cenário, sem invadir
+     a área do joystick */
+  #painel-personagem {
+    left: max(10px, env(safe-area-inset-left));
+    top: calc(max(8px, env(safe-area-inset-top)) + 52px);
+    width: 218px; padding: 10px 12px 9px;
+  }
+  #hud-personagem-nome { font-size: 16px; }
+  #hud-personagem-detalhe { font-size: 10.5px; margin: 1px 0 7px; }
+  #hud-personagem-botoes { margin-top: 8px; }
+  #hud-personagem-botoes button { min-height: 40px; font-size: 12px; }
+  #hud-qualidade-linha button { min-height: 36px; }
+
+  #rolador-dados {
+    right: max(10px, env(safe-area-inset-right));
+    bottom: 104px;
+    width: min(262px, calc(100vw - 20px));
+    max-height: calc(100dvh - 128px); overflow-y: auto;
+  }
+  #dados-botoes button { min-height: 42px; }
+  #botao-rolar { min-height: 44px; }
+  #dados-modificador { min-height: 44px; font-size: 16px; }
+
+  #painel-ficha { padding: 10px; }
+  #ficha-cartao { max-height: calc(100dvh - 20px); }
+}
+
+/* ================= telas baixas: celular deitado =================
+   Menu, criar/entrar e o criador cabem em ~360–430px de altura,
+   com rolagem onde precisar e a prévia 3D sempre visível ao lado. */
+@media (max-height: 500px) {
+  .tela-overlay { padding: 8px; }
+  .cartao-tela {
+    width: min(96vw, 700px);
+    max-height: calc(100dvh - 16px);
+    padding: 16px 22px;
+  }
+  .cartao-menu { width: min(96vw, 780px); }
+  .cartao-estreito { width: min(96vw, 480px); }
+  .titulo-jogo { font-size: clamp(30px, 8vh, 42px); margin: 6px 0 8px; }
+  .titulo-jogo br { display: none; }
+  .subtitulo-jogo { font-size: 13px; line-height: 1.5; max-width: 640px; margin-bottom: 12px; }
+  #menu-continuar { padding: 10px 16px; margin-bottom: 12px; }
+  #menu-continuar-texto { font-size: 16px; margin: 4px 0 8px; }
+  .menu-acoes {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 10px; max-width: none;
+  }
+  .botao-grande { padding: 12px 16px; gap: 12px; }
+  .botao-grande-icone { font-size: 26px; }
+  .botao-grande-texto strong { font-size: 17px; }
+  .botao-grande-texto small { font-size: 12px; }
+  .menu-qualidade { margin-top: 12px; }
+  .cenarios-lista { margin-top: 10px; font-size: 11.5px; }
+
+  .titulo-tela { font-size: clamp(22px, 6.5vh, 30px); margin: 4px 0 10px; }
+  .campo-rotulo { margin: 14px 0 8px; }
+  .card-sistema { padding: 10px; }
+  .card-sistema-icone { font-size: 20px; }
+  .card-sistema strong { font-size: 13px; }
+  .card-sistema small { font-size: 11px; }
+  .selo-em-breve { top: 6px; right: 6px; font-size: 8.5px; }
+  .botao-largo { margin-top: 14px; padding: 13px 24px; font-size: 15px; }
+  #criar-codigo { font-size: 34px; }
+  .campo-codigo { font-size: 26px; padding: 12px 10px; }
+
+  /* criador: etapas roláveis à esquerda, prévia viva à direita */
+  #tela-criacao { padding: 8px; }
+  #criacao-cartao {
+    width: min(98vw, 1180px);
+    height: calc(100dvh - 16px);
+  }
+  #criacao-cabecalho { padding: 8px 16px 6px; }
+  .titulo-tela.esquerda { font-size: 20px; }
+  #criacao-corpo {
+    grid-template-columns: minmax(0, 1fr) 252px;
+    grid-template-rows: none;
+  }
+  #criacao-coluna-previa { order: 0; padding: 10px 12px 10px 2px; }
+  #previa-moldura { min-height: 0; }
+  #previa-nome { font-size: 16px; }
+  #previa-detalhe { font-size: 11px; }
+  #previa-legenda { padding: 18px 12px 10px; }
+  #criacao-coluna-etapas { padding: 4px 16px 14px; }
+  #criacao-rodape { padding: 8px 16px; }
+  #criacao-rodape .botao-principal, #criacao-rodape .botao-fantasma {
+    min-height: 42px; padding: 10px 22px;
+  }
+  .grade-cards { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
+  .card-opcao { padding: 10px; }
+  .card-opcao-icone { font-size: 22px; }
+  .card-opcao-nome { font-size: 13.5px; }
+  .card-opcao-detalhe { font-size: 11px; }
+  #grade-atributos { grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); }
+  .atributo-final { font-size: 28px; }
+  .grade-atributos-ficha { grid-template-columns: repeat(6, 1fr); }
+  .lista-pericias-ficha { grid-template-columns: 1fr 1fr; }
+  #painel-personagem { top: calc(max(8px, env(safe-area-inset-top)) + 50px); }
+  #rolador-dados { bottom: 100px; max-height: calc(100dvh - 118px); }
+  #dados-resultado { font-size: 40px; min-height: 46px; }
+}
+
+@media (max-height: 500px) and (min-width: 640px) {
+  .grade-sistemas { grid-template-columns: repeat(4, 1fr); gap: 8px; }
+}
+
+@media (max-height: 420px) {
+  #hud-personagem-detalhe { display: none; }
+  #hud-personagem-botoes button { min-height: 36px; }
+  .subtitulo-jogo { display: none; }
+}

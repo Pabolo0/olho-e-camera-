@@ -2,7 +2,11 @@
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b0608">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Mesa de RPG 3D</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -59,9 +63,33 @@
   </form>
 </footer>
 
+<!-- Aviso discreto de qualidade adaptativa -->
+<div id="aviso-qualidade" class="oculto" role="status"></div>
+
 <!-- Controles de toque (só aparecem em telas touch) -->
 <div id="joystick" aria-hidden="true"><div id="joystick-bolinha"></div></div>
-<button type="button" id="botao-pular" aria-label="Pular">⤒</button>
+<div id="controles-toque">
+  <button type="button" id="botao-conversar" aria-label="Conversar">
+    <span class="botao-toque-icone">💬</span><span class="botao-toque-rotulo">conversar</span>
+  </button>
+  <button type="button" id="botao-correr" aria-label="Correr (liga/desliga)" aria-pressed="false">
+    <span class="botao-toque-icone">🏃</span><span class="botao-toque-rotulo">correr</span>
+  </button>
+  <button type="button" id="botao-pular" aria-label="Pular">
+    <span class="botao-toque-icone">⤒</span><span class="botao-toque-rotulo">pular</span>
+  </button>
+</div>
+
+<!-- Tela "vire o celular" (só em aparelho touch em retrato; desktop nunca vê) -->
+<div id="tela-vire-celular" role="alertdialog" aria-label="Vire o celular para jogar">
+  <div class="vire-celular-cartao">
+    <div class="vire-celular-icone" aria-hidden="true"><span class="vire-celular-tela"></span></div>
+    <h2>Vira o celular,<br>aventureiro</h2>
+    <p>A mesa foi feita para jogar deitado, em paisagem — assim você vê o cenário inteiro e os controles cabem nos polegares.</p>
+    <button type="button" id="botao-vire-tela-cheia" class="botao-principal">⛶ Tela cheia e deitar</button>
+    <p class="vire-celular-nota">Se não deitar sozinho, gira o aparelho na mão que a tela some.</p>
+  </div>
+</div>
 
 <!-- Fade de transição -->
 <div id="fade"></div>
@@ -79,6 +107,10 @@
     <button type="button" id="botao-abrir-ficha" title="Ficha do personagem (tecla F)">📜 Ficha</button>
     <button type="button" id="botao-abrir-dados" title="Rolador de dados">🎲 Dados</button>
     <button type="button" id="botao-voltar-menu" title="Voltar ao menu inicial">☰ Menu</button>
+  </div>
+  <div id="hud-qualidade-linha">
+    <button type="button" id="botao-qualidade-hud" title="Qualidade gráfica (toque para trocar)">⚙ Qualidade: Automático</button>
+    <button type="button" id="botao-tela-cheia-hud" title="Tela cheia (deita o celular)" aria-label="Tela cheia">⛶</button>
   </div>
 </aside>
 
@@ -143,6 +175,18 @@
         <span class="botao-grande-icone">🗝️</span>
         <span class="botao-grande-texto"><strong>Entrar na mesa</strong><small>Tem um código de sala? Entre por aqui</small></span>
       </button>
+    </div>
+
+    <div class="menu-qualidade">
+      <div class="rotulo">qualidade gráfica</div>
+      <div id="seletor-qualidade" role="group" aria-label="Qualidade gráfica">
+        <button type="button" data-qualidade="automatico" class="chip-qualidade selecionado">Automático</button>
+        <button type="button" data-qualidade="alto" class="chip-qualidade">Alto</button>
+        <button type="button" data-qualidade="medio" class="chip-qualidade">Médio</button>
+        <button type="button" data-qualidade="baixo" class="chip-qualidade">Baixo</button>
+        <button type="button" id="botao-tela-cheia-menu" class="chip-qualidade chip-tela-cheia">⛶ Tela cheia</button>
+      </div>
+      <div id="menu-qualidade-info">o automático mede o desempenho e ajusta sozinho para rodar liso</div>
     </div>
 
     <div class="cenarios-lista">🍺 Taberna &nbsp;·&nbsp; 🌲 Floresta &nbsp;·&nbsp; 🏝 Ilha &nbsp;·&nbsp; 🏴‍☠️ Navio Pirata &nbsp;·&nbsp; 🕳 Caverna &nbsp;·&nbsp; 🏰 Cidade</div>
