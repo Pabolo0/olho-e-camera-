@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Mesa de RPG 3D</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/estilo.css">
+</head>
+<body>
+
+<canvas id="cena"></canvas>
+
+<!-- HUD superior -->
+<header id="hud-topo">
+  <div class="painel" id="painel-cenario">
+    <div class="rotulo">Mesa de RPG 3D</div>
+    <h1 id="nome-cenario">Taberna</h1>
+    <div id="sub-cenario">escreva ou fale um cenário para viajar</div>
+  </div>
+  <div class="painel" id="painel-minimapa">
+    <canvas id="minimapa" width="132" height="132"></canvas>
+    <div class="rotulo centro">mapa</div>
+  </div>
+</header>
+
+<!-- Balão de ponto de interesse / avisos -->
+<div id="balao" class="oculto" role="status"></div>
+<div id="aviso" class="oculto" role="alert"></div>
+
+<!-- Dica de controles -->
+<aside id="dica-controles" class="painel">
+  <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> mover</span>
+  <span><kbd>Shift</kbd> correr</span>
+  <span><kbd>Espaço</kbd> pular</span>
+  <span>arrastar o mouse: câmera</span>
+  <span>rodinha: zoom</span>
+</aside>
+
+<!-- Barra inferior: cenários + comando -->
+<footer id="hud-baixo">
+  <nav id="botoes-cenarios" aria-label="Cenários">
+    <button type="button" data-cenario="taberna" class="ativo">🍺 Taberna</button>
+    <button type="button" data-cenario="floresta">🌲 Floresta</button>
+    <button type="button" data-cenario="ilha">🏝 Ilha</button>
+    <button type="button" data-cenario="navio">🏴‍☠️ Navio Pirata</button>
+    <button type="button" data-cenario="caverna">🕳 Caverna</button>
+    <button type="button" data-cenario="cidade">🏰 Cidade</button>
+  </nav>
+  <form id="form-comando" autocomplete="off">
+    <span id="icone-comando" aria-hidden="true">✦</span>
+    <input id="campo-comando" type="text" placeholder="Para onde vamos? Ex.: “quero ir para a floresta”…" aria-label="Comando de cenário">
+    <button type="button" id="botao-microfone" title="Falar o cenário" aria-label="Falar o cenário">🎤</button>
+    <button type="submit" id="botao-ir">Ir</button>
+  </form>
+</footer>
+
+<!-- Controles de toque (só aparecem em telas touch) -->
+<div id="joystick" aria-hidden="true"><div id="joystick-bolinha"></div></div>
+<button type="button" id="botao-pular" aria-label="Pular">⤒</button>
+
+<!-- Fade de transição -->
+<div id="fade"></div>
+
+<!-- Tela inicial -->
+<section id="tela-inicial">
+  <div class="cartao-inicial">
+    <div class="rotulo centro">⚔ uma mesa, seis mundos ⚔</div>
+    <h2>Mesa de<br>RPG 3D</h2>
+    <p class="descricao">
+      Ande pelo cenário como numa mesa de RPG viva — e quando quiser mudar de cena,
+      é só <strong>escrever ou falar</strong> para onde o grupo vai:
+      <em>“vamos para a caverna escura”</em>, <em>“quero ir ao navio pirata”</em>…
+    </p>
+    <div class="grade-controles">
+      <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>mover o personagem</span></div>
+      <div><kbd>Shift</kbd><span>correr</span></div>
+      <div><kbd>Espaço</kbd><span>pular</span></div>
+      <div><span class="mouse">🖱 arrastar</span><span>girar a câmera</span></div>
+      <div><span class="mouse">rodinha</span><span>aproximar / afastar</span></div>
+      <div><span class="mouse">🎤 microfone</span><span>falar o cenário</span></div>
+    </div>
+    <button type="button" id="botao-entrar">Entrar na mesa</button>
+    <div class="cenarios-lista">🍺 Taberna &nbsp;·&nbsp; 🌲 Floresta &nbsp;·&nbsp; 🏝 Ilha &nbsp;·&nbsp; 🏴‍☠️ Navio Pirata &nbsp;·&nbsp; 🕳 Caverna &nbsp;·&nbsp; 🏰 Cidade</div>
+  </div>
+</section>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script src="js/util.js"></script>
+<script src="js/personagem.js"></script>
+<script src="js/cenarios/taberna.js"></script>
+<script src="js/cenarios/floresta.js"></script>
+<script src="js/cenarios/ilha.js"></script>
+<script src="js/cenarios/navio.js"></script>
+<script src="js/cenarios/caverna.js"></script>
+<script src="js/cenarios/cidade.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
