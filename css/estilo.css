@@ -1,0 +1,97 @@
+/* ===== Olho & Câmera — visual =====
+   Tema: preto profundo, vermelho vinho (identidade KATCHIP),
+   vidro fosco nos controles, brilho suave no ASCII. */
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+:root {
+  --fundo: #070405;
+  --vinho: #981415;
+  --vinho-claro: #e0342f;
+  --texto: #f2e9e9;
+  --texto-fraco: #9b8a8a;
+  --vidro: rgba(24, 10, 12, .72);
+  --borda: rgba(255, 120, 110, .18);
+}
+
+body {
+  background:
+    radial-gradient(1100px 600px at 50% 38%, rgba(152, 20, 21, .20), transparent 65%),
+    radial-gradient(700px 420px at 82% 88%, rgba(152, 20, 21, .10), transparent 60%),
+    var(--fundo);
+  color: var(--texto);
+  font-family: "Segoe UI", system-ui, sans-serif;
+  overflow: hidden;
+  height: 100vh;
+}
+
+/* título */
+#titulo {
+  position: fixed; top: 26px; left: 0; right: 0;
+  text-align: center; z-index: 10; pointer-events: none;
+}
+#titulo h1 {
+  font-size: 15px; font-weight: 600;
+  letter-spacing: .55em; text-transform: uppercase;
+  color: var(--texto);
+}
+#titulo h1 b { color: var(--vinho-claro); font-weight: 800; }
+#dica {
+  margin-top: 8px; font-size: 13px; color: var(--texto-fraco);
+  letter-spacing: .04em;
+}
+
+/* palco do ASCII */
+#palco {
+  position: fixed; inset: 0;
+  display: flex; align-items: center; justify-content: center;
+}
+pre#ascii {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 13px; line-height: 1.05; letter-spacing: 2px;
+  color: #f5ecec; user-select: none; white-space: pre;
+  text-shadow: 0 0 12px rgba(224, 52, 47, .45), 0 0 34px rgba(152, 20, 21, .35);
+}
+
+/* câmera */
+#videoWrap {
+  position: fixed; inset: 0; display: none;
+  align-items: center; justify-content: center;
+}
+#videoWrap.ativo { display: flex; }
+canvas#cam {
+  max-width: 94vw; max-height: 82vh;
+  border-radius: 18px;
+  border: 1px solid var(--borda);
+  box-shadow: 0 30px 80px rgba(0,0,0,.75), 0 0 60px rgba(152,20,21,.25);
+}
+video { display: none; }
+
+/* barra de controles — vidro fosco */
+#barra {
+  position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 8px; z-index: 10;
+  background: var(--vidro);
+  border: 1px solid var(--borda);
+  border-radius: 999px; padding: 10px 12px;
+  backdrop-filter: blur(14px);
+  box-shadow: 0 18px 50px rgba(0,0,0,.6);
+}
+#efeitos { display: none; gap: 8px; align-items: center; }
+#efeitos::before {
+  content: ""; width: 1px; height: 24px;
+  background: var(--borda); margin: 0 4px;
+}
+
+button {
+  background: transparent; color: var(--texto-fraco);
+  border: 1px solid transparent; border-radius: 999px;
+  padding: 9px 18px; font-family: inherit; font-size: 14px;
+  cursor: pointer; transition: all .18s ease;
+}
+button:hover { color: var(--texto); background: rgba(255,255,255,.06); }
+button.ativo {
+  background: linear-gradient(135deg, var(--vinho-claro), var(--vinho));
+  color: #fff; font-weight: 600;
+  box-shadow: 0 6px 22px rgba(224, 52, 47, .45);
+}
