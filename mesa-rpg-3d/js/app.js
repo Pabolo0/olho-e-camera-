@@ -121,6 +121,7 @@
     personagem.grupo.rotation.y = jogador.rotY;
 
     atual = { chave: chave, nome: definicao.nome || chave, dados: dados };
+    if (window.NPCS) window.NPCS.entrar(chave, dados);
     nomeCenarioEl.textContent = atual.nome;
     botoesCenarios.forEach(function (b) {
       b.classList.toggle('ativo', b.getAttribute('data-cenario') === chave);
@@ -242,6 +243,11 @@
       e.preventDefault();
     }
     if (e.code === 'Space' && !e.repeat) puloPedido = true;
+    if (e.code === 'KeyE' && !e.repeat && estado === 'mundo' && window.NPCS) {
+      if (window.NPCS.interagir(jogador.pos)) {
+        pontoAtual = null; // força o balão a mostrar a fala nova
+      }
+    }
     teclas[e.code] = true;
   });
   window.addEventListener('keyup', function (e) { teclas[e.code] = false; });
@@ -377,6 +383,8 @@
       });
     }
 
+    if (window.NPCS) window.NPCS.empurrar(jogador.pos, RAIO_JOGADOR);
+
     // limites: caixa (clamp) ou raio a partir da origem
     var lim = dados.limites;
     if (!lim) return;
@@ -396,6 +404,15 @@
   /* ---------------- pontos de interesse ---------------- */
   function atualizarPontosInteresse() {
     if (!atual) return;
+    if (estado === 'mundo' && window.NPCS) {
+      var textoNPC = window.NPCS.textoProximo(jogador.pos);
+      if (textoNPC) {
+        if (balaoEl.textContent !== textoNPC) balaoEl.textContent = textoNPC;
+        balaoEl.classList.remove('oculto');
+        pontoAtual = null;
+        return;
+      }
+    }
     var encontrado = null;
     atual.dados.pontosInteresse.forEach(function (p) {
       if (encontrado) return;
@@ -469,6 +486,15 @@
         ctxMapa.beginPath();
         ctxMapa.arc(px(p.x), pz(p.z), Math.max(4, (p.raio || 2) * escala), 0, Math.PI * 2);
         ctxMapa.stroke();
+      });
+    }
+
+    if (window.NPCS) {
+      ctxMapa.fillStyle = 'rgba(240,168,184,0.9)';
+      window.NPCS.posicoes().forEach(function (p) {
+        ctxMapa.beginPath();
+        ctxMapa.arc(px(p.x), pz(p.z), 2.4, 0, Math.PI * 2);
+        ctxMapa.fill();
       });
     }
 
@@ -693,6 +719,7 @@
     if (atual && typeof atual.dados.atualizar === 'function') {
       atual.dados.atualizar(tempo, dt);
     }
+    if (window.NPCS) window.NPCS.atualizar(tempo, dt, jogador.pos);
     atualizarPontosInteresse();
 
     // sol acompanha o jogador para a sombra não acabar

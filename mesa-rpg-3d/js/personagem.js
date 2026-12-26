@@ -2219,6 +2219,14 @@
 
     grupo.scale.setScalar(0.94); // altura final ≈ 1,7
     animar(0, 0, false);
-    return { grupo: grupo, animar: animar, aplicarAparencia: aplicarAparencia };
+    /* partes expostas para poses de NPC (sentado, bebendo, tocando...):
+       quem usa chama animar() primeiro e depois sobrescreve as rotações */
+    return {
+      grupo: grupo, animar: animar, aplicarAparencia: aplicarAparencia,
+      partes: {
+        corpo: corpo, tronco: tronco, cabeca: cabeca,
+        bracoE: bracoE, bracoD: bracoD, pernaE: pernaE, pernaD: pernaD
+      }
+    };
   };
 })();
