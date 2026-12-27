@@ -1114,7 +1114,7 @@
 
     var gruposAcessorios = []; // todos os grupos removíveis atuais
     var caudaAtual = null;     // balança no animar
-    var orbeFlutuante = null;  // { grupo, yBase } — flutua no animar
+    var orbeFlutuante = null;  // { grupo, lado, maoX, altura } — flutua no animar
     var armasMao = [];         // grupos de arma empunhada (guardar/sacar)
     var armaGuardada = false;  // estado visual; sync fica no app/multiplayer
     var cabeloEstiloAtual = null; // grupo do estilo (capuz/chapéu esconde)
@@ -2094,9 +2094,16 @@
         if (cabeloEstiloAtual) cabeloEstiloAtual.visible = false;
         /* barba longa de mago só se o cfg pediu barba (montada na raça) */
       } else if (classe === 'feiticeiro') {
+        /* Orbe flutua SOBRE a palma: o braço esquerdo levanta pra frente
+           no animar() e a posição do orbe é recalculada a cada quadro a
+           partir do ângulo do braço (ver orbeFlutuante no animar). A
+           posição inicial abaixo já é a da pose idle, pra prévia nascer
+           certa antes do primeiro quadro. Antes ele ficava em y=-0.44,
+           na altura do antebraço/bracelete, atravessando o braço. */
         var orbe = new THREE.Group();
-        orbe.position.set(-0.045, -0.44, 0.07); /* flutua sobre a mão esquerda */
+        orbe.position.set(-0.025, -0.539, 0.151);
         maoE.add(orbe);
+        armasMao.push(orbe); /* guardar/sacar (X) esconde o orbe junto */
         esfera(orbe, 0.07, matBrilho(0xe0342f, 0x8a0f0f), 0, 0, 0);
         var anel = torus(orbe, 0.098, 0.012, matDourado(), 0, 0, 0);
         anel.rotation.x = Math.PI / 2.6;
@@ -2106,19 +2113,21 @@
             Math.cos(angF) * 0.12, 0.03, Math.sin(angF) * 0.12, 5);
           frag.rotation.z = -angF;
         }
-        orbeFlutuante = { grupo: orbe, yBase: -0.44 };
+        orbeFlutuante = { grupo: orbe, lado: -1, maoX: -0.025, altura: 0.17 };
         circlet(cab, 0xe0342f);
         adagaMao(maoD, 1);
       } else if (classe === 'bruxo') {
         grimorioMao(maoE, 0x241428, 'olho');
         capuz(cab, 0x1c1024);
+        /* mesmo sistema do orbe do feiticeiro, na mão direita */
         var foco = new THREE.Group();
-        foco.position.set(0.045, -0.46, 0.06);
+        foco.position.set(0.025, -0.555, 0.125);
         maoD.add(foco);
+        armasMao.push(foco);
         esfera(foco, 0.045, matBrilho(0x9a4ae0, 0x4a1a7a), 0, 0, 0);
         var anelFoco = torus(foco, 0.065, 0.009, matMetalEscuro(), 0, 0, 0);
         anelFoco.rotation.x = Math.PI / 2.4;
-        orbeFlutuante = { grupo: foco, yBase: -0.46 };
+        orbeFlutuante = { grupo: foco, lado: 1, maoX: 0.025, altura: 0.14 };
         /* corrente com olho do pacto no peito */
         for (var c = 0; c < 7; c++) {
           var elo = torus(cor, 0.018, 0.006, matMetalEscuro(),
@@ -2826,6 +2835,18 @@
       /* ombros sobem/desce com a respiração no idle */
       bracoE.ombro.position.y = 0.50 + respiracao * 0.008 * parado;
       bracoD.ombro.position.y = 0.50 + respiracao * 0.008 * parado;
+      /* orbe/foco (feiticeiro/bruxo): o braço dele levanta pra frente,
+         palma pra cima, pra esfera flutuar sobre a mão — com o braço
+         pendurado ela ficava colada no antebraço. No idle levanta quase
+         tudo; andando, mistura com o balanço; guardado (X) ou pulando,
+         o braço volta ao normal. A posição do orbe é recalculada no
+         fim do animar a partir do ângulo final deste braço. */
+      if (orbeFlutuante && !armaGuardada) {
+        var bracoOrbe = orbeFlutuante.lado < 0 ? bracoE : bracoD;
+        var forcaOrbe = (0.92 - amplitude * 0.40) * (1 - pulo);
+        bracoOrbe.ombro.rotation.x =
+          misturar(bracoOrbe.ombro.rotation.x, -1.25, forcaOrbe);
+      }
 
       // corpo: quique da passada, inclinação ao correr, respiração parado
       corpo.position.y = Math.abs(Math.cos(fase)) * 0.055 * amplitude + respiracao * 0.008 * parado;
@@ -2870,8 +2891,17 @@
         caudaAtual.rotation.x = Math.sin(t * 1.6) * 0.05;
       }
       if (orbeFlutuante) {
-        orbeFlutuante.grupo.position.y =
-          orbeFlutuante.yBase + Math.sin(t * 2.6) * 0.03;
+        /* Orbe `altura` acima da palma no MUNDO (+ respiro), em qualquer
+           pose (idle, andando, pulo com braços pra cima): pega o centro
+           da mão em mundo, soma o deslocamento pra cima e converte de
+           volta pro espaço do ombro, pai do orbe. Folga da mão (raio
+           0.062) e do antebraço garantida pela altura (0.17/0.14). */
+        var ombroOrbe = (orbeFlutuante.lado < 0 ? bracoE : bracoD).ombro;
+        ombroOrbe.updateWorldMatrix(true, false);
+        var posOrbe = ombroOrbe.localToWorld(
+          new THREE.Vector3(orbeFlutuante.maoX, -0.60, 0));
+        posOrbe.y += orbeFlutuante.altura + Math.sin(t * 2.6) * 0.022;
+        orbeFlutuante.grupo.position.copy(ombroOrbe.worldToLocal(posOrbe));
         orbeFlutuante.grupo.rotation.y = t * 1.4;
       }
     }
