@@ -186,6 +186,10 @@ function sanitizarPos(bruta, base, cenarioDaSala) {
       ? pos.cenario
       : (anterior.cenario ?? cenarioDaSala),
     estado: ESTADOS.includes(pos.estado) ? pos.estado : (anterior.estado ?? 'parado'),
+    armaGuardada:
+      typeof pos.armaGuardada === 'boolean'
+        ? pos.armaGuardada
+        : (anterior.armaGuardada ?? false),
   };
 }
 
@@ -611,6 +615,7 @@ export class SalaMesa {
             rot: conexao.pos.rot,
             cenario: conexao.pos.cenario,
             estado: conexao.pos.estado,
+            armaGuardada: conexao.pos.armaGuardada,
           },
           conexao,
         );

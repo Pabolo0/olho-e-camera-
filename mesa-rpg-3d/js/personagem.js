@@ -1115,6 +1115,8 @@
     var gruposAcessorios = []; // todos os grupos removíveis atuais
     var caudaAtual = null;     // balança no animar
     var orbeFlutuante = null;  // { grupo, yBase } — flutua no animar
+    var armasMao = [];         // grupos de arma empunhada (guardar/sacar)
+    var armaGuardada = false;  // estado visual; sync fica no app/multiplayer
     var cabeloEstiloAtual = null; // grupo do estilo (capuz/chapéu esconde)
     var balancos = [];         // { grupo, baseX, baseZ, amp, fase } cabelo/barba
 
@@ -1171,6 +1173,7 @@
       gruposAcessorios = [];
       caudaAtual = null;
       orbeFlutuante = null;
+      armasMao = [];
       cabeloEstiloAtual = null;
       balancos = [];
     }
@@ -1547,11 +1550,21 @@
     }
 
     /* ---------- armas e itens de mão ---------- */
+    /* Ponto de empunhadura: centro da mao (0.025*lado, -0.60), empurrado
+       um pouco pra fora e pra frente pra lamina nao atravessar o tronco
+       quando o braco balanca. Quem chama gira o grupo pra arma apontar
+       pra frente/baixo (carregada), nao pra cima colada no braco. */
     function grupoMao(pai, lado) {
       var g = new THREE.Group();
-      g.position.set(0.025 * lado, -0.60, 0);
+      g.position.set(0.045 * lado, -0.60, 0.03);
       pai.add(g);
+      armasMao.push(g);
       return g;
+    }
+    function definirArmaGuardada(guardada) {
+      armaGuardada = !!guardada;
+      armasMao.forEach(function (g) { g.visible = !armaGuardada; });
+      return armaGuardada;
     }
     function caboArma(g, comprimento, corCabo) {
       cilindro(g, 0.024, 0.024, comprimento, matCouro(corCabo || COURO), 0, 0, 0);
@@ -1562,7 +1575,8 @@
     }
     function espadaMao(pai, lado, compLamina, corPomo) {
       var g = grupoMao(pai, lado);
-      g.rotation.x = 0.12;
+      g.rotation.x = 1.05; /* lamina pra frente, ponta levemente baixa */
+      g.rotation.z = -0.08 * lado;
       caboArma(g, 0.16);
       esfera(g, 0.038, matBrilho(corPomo, clarear(corPomo, 0.3)), 0, -0.10, 0);
       caixa(g, 0.19, 0.032, 0.042, matDourado(), 0, 0.095, 0);
@@ -1577,7 +1591,8 @@
     }
     function adagaMao(pai, lado) {
       var g = grupoMao(pai, lado);
-      g.rotation.x = 0.35;
+      g.rotation.x = 1.15;
+      g.rotation.z = -0.10 * lado;
       caboArma(g, 0.11, 0x2a2018);
       caixa(g, 0.11, 0.025, 0.035, matDourado(), 0, 0.065, 0);
       caixa(g, 0.04, 0.24, 0.012, matMetal(), 0, 0.20, 0);
@@ -1640,7 +1655,10 @@
     }
     function cajadoMao(pai, lado, tipo) {
       var g = grupoMao(pai, lado);
-      g.rotation.x = 0.06;
+      g.position.x += 0.05 * lado; /* bordao ao lado da perna, sem atravessar */
+      g.position.z += 0.04;
+      g.rotation.x = 0.10;
+      g.rotation.z = -0.05 * lado;
       if (tipo === 'druida') {
         var baixo = cilindro(g, 0.026, 0.032, 0.75, matMadeira(0x5a4028), 0, 0.05, 0);
         baixo.rotation.z = 0.06;
@@ -2012,7 +2030,8 @@
         }
       } else if (classe === 'barbaro') {
         var g = grupoMao(maoD, 1);
-        g.rotation.x = 0.10;
+        g.rotation.x = 0.95; /* cabeca do machado pra frente, fora do corpo */
+        g.rotation.z = -0.06;
         cilindro(g, 0.028, 0.032, 0.98, matMadeira(0x4a3018), 0, 0.22, 0);
         [0.0, 0.35, 0.62].forEach(function (y) { /* amarras de couro no cabo */
           var amarra = torus(g, 0.033, 0.009, matCouro(0x2e1c0e), 0, y, 0);
@@ -2076,7 +2095,7 @@
         /* barba longa de mago só se o cfg pediu barba (montada na raça) */
       } else if (classe === 'feiticeiro') {
         var orbe = new THREE.Group();
-        orbe.position.set(-0.025, -0.80, 0.07); /* flutua sobre a mão esquerda */
+        orbe.position.set(-0.045, -0.44, 0.07); /* flutua sobre a mão esquerda */
         maoE.add(orbe);
         esfera(orbe, 0.07, matBrilho(0xe0342f, 0x8a0f0f), 0, 0, 0);
         var anel = torus(orbe, 0.098, 0.012, matDourado(), 0, 0, 0);
@@ -2087,19 +2106,19 @@
             Math.cos(angF) * 0.12, 0.03, Math.sin(angF) * 0.12, 5);
           frag.rotation.z = -angF;
         }
-        orbeFlutuante = { grupo: orbe, yBase: -0.80 };
+        orbeFlutuante = { grupo: orbe, yBase: -0.44 };
         circlet(cab, 0xe0342f);
         adagaMao(maoD, 1);
       } else if (classe === 'bruxo') {
         grimorioMao(maoE, 0x241428, 'olho');
         capuz(cab, 0x1c1024);
         var foco = new THREE.Group();
-        foco.position.set(0.025, -0.76, 0.06);
+        foco.position.set(0.045, -0.46, 0.06);
         maoD.add(foco);
         esfera(foco, 0.045, matBrilho(0x9a4ae0, 0x4a1a7a), 0, 0, 0);
         var anelFoco = torus(foco, 0.065, 0.009, matMetalEscuro(), 0, 0, 0);
         anelFoco.rotation.x = Math.PI / 2.4;
-        orbeFlutuante = { grupo: foco, yBase: -0.76 };
+        orbeFlutuante = { grupo: foco, yBase: -0.46 };
         /* corrente com olho do pacto no peito */
         for (var c = 0; c < 7; c++) {
           var elo = torus(cor, 0.018, 0.006, matMetalEscuro(),
@@ -2111,6 +2130,8 @@
         olhoPacto.rotation.x = 0.08;
       } else if (classe === 'clerigo') {
         var m = grupoMao(maoD, 1);
+        m.rotation.x = 1.0;
+        m.rotation.z = -0.08;
         caboArma(m, 0.44);
         m.children.forEach(function (filho) { filho.position.y += 0.10; });
         esfera(m, 0.085, matMetal(), 0, 0.40, 0);
@@ -2238,7 +2259,8 @@
         });
         /* rapieira fina na mão direita */
         var rapieira = grupoMao(maoD, 1);
-        rapieira.rotation.x = 0.12;
+        rapieira.rotation.x = 1.10;
+        rapieira.rotation.z = -0.08;
         caboArma(rapieira, 0.13, 0x2a2018);
         var copoGuarda = esfera(rapieira, 0.055, matDourado(), 0, 0.085, 0);
         copoGuarda.scale.set(1, 0.65, 1);
@@ -2494,6 +2516,9 @@
       });
       if (caudaAtual) raizes.push(caudaAtual);
       if (orbeFlutuante) raizes.push(orbeFlutuante.grupo);
+      /* arma empunhada: raiz propria, pra guardar/sacar esconder o grupo
+         inteiro (a mesh fundida nasce filha do grupo da arma) */
+      armasMao.forEach(function (g) { raizes.push(g); });
       /* peças solo: rosto (expressão) e peito (respiração) e balanços
          que são a própria mesh (pontas da faixa do monge) */
       var solos = [rosto, peito];
@@ -2747,6 +2772,9 @@
 
       aplicarTexturaRosto();
       fundir(); /* peças estáticas viram poucas meshes por articulação */
+      /* guardar/sacar reaplicado DEPOIS de fundir: esconder antes faria
+         a fusao descartar as pecas da arma da arvore */
+      definirArmaGuardada(armaGuardada);
       return normalizado;
     }
 
@@ -2856,6 +2884,9 @@
     return {
       grupo: grupo, animar: animar, aplicarAparencia: aplicarAparencia,
       definirExpressao: definirExpressao,
+      definirArmaGuardada: definirArmaGuardada,
+      armaGuardada: function () { return armaGuardada; },
+      temArmaMao: function () { return armasMao.length > 0; },
       partes: {
         corpo: corpo, tronco: tronco, cabeca: cabeca,
         bracoE: bracoE, bracoD: bracoD, pernaE: pernaE, pernaD: pernaD

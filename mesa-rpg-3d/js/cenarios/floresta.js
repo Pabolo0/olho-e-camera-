@@ -2107,7 +2107,7 @@ window.CENARIOS['floresta'] = {
     // dentro das copas que balançam, as peças são rígidas: funde lá dentro
     animados.copas.forEach(function (c) { util.fundirEstaticos(c.grupo); });
     animados.borboletas.forEach(function (b) { util.fundirEstaticos(b.grupo); });
-    util.fundirEstaticos(grupo);
+    util.fundirEstaticos(grupo, { celula: 16 }); /* celulas p/ culling por distancia/frustum */
 
     return {
       grupo: grupo,

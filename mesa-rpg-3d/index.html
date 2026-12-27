@@ -124,6 +124,7 @@
     <button type="button" id="botao-abrir-ficha" title="Ficha do personagem (tecla F)">📜 Ficha</button>
     <button type="button" id="botao-abrir-dados" title="Rolador de dados">🎲 Dados</button>
     <button type="button" id="botao-chat" title="Chat da mesa">💬 Chat<span id="chat-badge" class="escondido">0</span></button>
+    <button type="button" id="botao-arma" title="Guardar/sacar a arma (tecla X)" aria-pressed="false">🗡️ Guardar arma</button>
     <button type="button" id="botao-voltar-menu" title="Voltar ao menu inicial">☰ Menu</button>
   </div>
   <div id="hud-mestre-botoes" class="escondido">
@@ -561,12 +562,8 @@
 <script src="js/util.js"></script>
 <script src="js/personagem.js"></script>
 <script src="js/dnd-dados.js"></script>
-<script src="js/cenarios/taberna.js"></script>
-<script src="js/cenarios/floresta.js"></script>
-<script src="js/cenarios/ilha.js"></script>
-<script src="js/cenarios/navio.js"></script>
-<script src="js/cenarios/caverna.js"></script>
-<script src="js/cenarios/cidade.js"></script>
+<!-- cenarios carregam sob demanda (js/app.js: garantirCenario): so o
+     cenario atual entra na memoria, os outros 5 nem baixam ate trocar -->
 <script src="js/criacao.js"></script>
 <script src="js/npcs.js"></script>
 <script src="js/multiplayer.js"></script>

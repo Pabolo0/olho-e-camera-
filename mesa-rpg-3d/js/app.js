@@ -61,7 +61,7 @@
   var scene = new THREE.Scene();
   scene.background = new THREE.Color(0x0b0608);
 
-  var camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 400);
+  var camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 220);
 
   /* luz base — cada cenário adiciona as luzes próprias no grupo dele */
   var luzAmbiente = new THREE.HemisphereLight(0xffe8d0, 0x2a1418, 0.75);
@@ -447,6 +447,63 @@
     return 0;
   }
 
+  /* ---- cenario sob demanda: o JS de cada cenario so baixa na 1a vez
+     que ele e pedido (antes os 6 carregavam sempre). Um cenario por vez
+     na cena; o anterior e descartado na troca (descartarGrupo). Separar
+     em paginas quebraria sala/multiplayer/sessao: o lazy no mesmo app
+     resolve a memoria sem quebrar o online. ---- */
+  var cenariosCarregando = {};
+  function garantirCenario(chave, pronto) {
+    if ((window.CENARIOS || {})[chave]) { pronto(true); return; }
+    if (cenariosCarregando[chave]) {
+      cenariosCarregando[chave].push(pronto); return;
+    }
+    cenariosCarregando[chave] = [pronto];
+    var script = document.createElement('script');
+    script.src = 'js/cenarios/' + chave + '.js';
+    script.onload = script.onerror = function () {
+      var fila = cenariosCarregando[chave] || [];
+      delete cenariosCarregando[chave];
+      var ok = !!((window.CENARIOS || {})[chave]);
+      fila.forEach(function (cb) { cb(ok); });
+    };
+    document.head.appendChild(script);
+  }
+
+  /* ---- culling por distancia: grupos do cenario longe da camera nao
+     renderizam (o frustum do THREE ja corta fora da vista; isto corta o
+     que esta atras/longe alem do raio do degrau de qualidade). Centro e
+     raio de cada filho direto sao medidos uma vez ao construir. ---- */
+  var RAIOS_CULLING = [85, 75, 62, 50, 40]; // por degrau de qualidade
+  var tempoCulling = 0;
+  function prepararCulling(grupo) {
+    grupo.updateMatrixWorld(true);
+    var caixa = new THREE.Box3();
+    grupo.children.forEach(function (filho) {
+      if (filho.userData && filho.userData.animado) {
+        filho.userData.culling = null; return; /* move: centro ficaria velho */
+      }
+      caixa.setFromObject(filho);
+      if (caixa.isEmpty()) { filho.userData.culling = null; return; }
+      var centro = caixa.getCenter(new THREE.Vector3());
+      var tamanho = caixa.getSize(new THREE.Vector3());
+      filho.userData.culling = {
+        x: centro.x, y: centro.y, z: centro.z,
+        raio: Math.max(tamanho.x, tamanho.y, tamanho.z) / 2
+      };
+    });
+  }
+  function aplicarCulling(foco) {
+    if (!atual) return;
+    var limite = RAIOS_CULLING[degrauAtual] || 62;
+    atual.dados.grupo.children.forEach(function (filho) {
+      var c = filho.userData.culling;
+      if (!c) return;
+      var d = Math.hypot(foco.x - c.x, foco.z - c.z) - c.raio;
+      filho.visible = d <= limite;
+    });
+  }
+
   function construirCenario(chave) {
     var definicao = (window.CENARIOS || {})[chave];
     if (!definicao || typeof definicao.construir !== 'function') {
@@ -457,6 +514,7 @@
     dados.colisores = dados.colisores || [];
     dados.pontosInteresse = dados.pontosInteresse || [];
     scene.add(dados.grupo);
+    prepararCulling(dados.grupo);
     registrarLuzesSombra(dados.grupo); // o sol do cenário obedece ao perfil
 
     scene.background = new THREE.Color(
@@ -558,16 +616,19 @@
     }
     trocando = true;
     fadeEl.classList.add('visivel');
-    setTimeout(function () {
-      if (atual) {
-        scene.remove(atual.dados.grupo);
-        descartarGrupo(atual.dados.grupo);
-        atual = null;
-      }
-      construirCenario(chave);
-      fadeEl.classList.remove('visivel');
-      trocando = false;
-    }, 370);
+    garantirCenario(chave, function (ok) {
+      setTimeout(function () {
+        if (atual) {
+          scene.remove(atual.dados.grupo);
+          descartarGrupo(atual.dados.grupo);
+          atual = null;
+        }
+        if (ok) construirCenario(chave);
+        else mostrarAviso('Não consegui carregar o cenário “' + chave + '”.');
+        fadeEl.classList.remove('visivel');
+        trocando = false;
+      }, 370);
+    });
   }
 
   /* ---------------- câmera orbital ---------------- */
@@ -800,6 +861,11 @@
     if (e.code === 'KeyM' && !e.repeat && estado === 'mundo') {
       limparTeclas(); // alternarEspectador também limpa; cinto e suspensório
       alternarEspectador();
+      return;
+    }
+    if (e.code === 'KeyX' && !e.repeat && estado === 'mundo' &&
+        !modoEspectador) {
+      alternarArma();
       return;
     }
     if (e.code === 'KeyF' && !e.repeat && estado === 'mundo') {
@@ -1762,6 +1828,8 @@
       atual.dados.atualizar(tempo, dt, focoMundo);
     }
     if (window.NPCS) window.NPCS.atualizar(tempo, dt, focoMundo);
+    tempoCulling += dt;
+    if (tempoCulling > 0.25) { tempoCulling = 0; aplicarCulling(focoMundo); }
     if (window.MESTRE) window.MESTRE.atualizar(dt, tempo);
     if (!modoEspectador) atualizarPontosInteresse();
 
@@ -1827,7 +1895,8 @@
           x: jogador.pos.x, y: jogador.pos.y, z: jogador.pos.z,
           rot: jogador.rotY,
           cenario: atual ? atual.chave : 'taberna',
-          estado: estadoAnimLocal
+          estado: estadoAnimLocal,
+          armaGuardada: personagem.armaGuardada()
         };
       },
       aoCenarioRemoto: function (chave) { trocarCenario(chave, 'remoto'); },
@@ -1911,6 +1980,29 @@
       }
     });
   }
+  /* guardar/sacar a arma (tecla X ou botao): estado local + sync sala */
+  var botaoArma = document.getElementById('botao-arma');
+  function atualizarBotaoArma() {
+    if (!botaoArma) return;
+    var guardada = personagem.armaGuardada();
+    botaoArma.textContent = guardada ? '🗡️ Sacar arma' : '🗡️ Guardar arma';
+    botaoArma.setAttribute('aria-pressed', guardada ? 'true' : 'false');
+  }
+  function alternarArma() {
+    if (!personagem.temArmaMao()) {
+      mostrarAviso('Seu personagem não carrega arma na mão.');
+      return;
+    }
+    personagem.definirArmaGuardada(!personagem.armaGuardada());
+    atualizarBotaoArma();
+    if (window.MULTI) window.MULTI.enviarMovimento();
+  }
+  if (botaoArma) {
+    botaoArma.addEventListener('click', function () {
+      alternarArma();
+      botaoArma.blur();
+    });
+  }
   var botaoEspectador = document.getElementById('botao-espectador');
   if (botaoEspectador) {
     botaoEspectador.addEventListener('click', function () {
@@ -1920,7 +2012,18 @@
   }
   atualizarBotoesMestre();
 
-  /* ---------------- início: taberna ---------------- */
-  construirCenario('taberna');
+  /* ---------------- início: taberna (sob demanda) ---------------- */
+  garantirCenario('taberna', function () { construirCenario('taberna'); });
   quadro();
+  /* diagnostico de renderizacao no console: __mesaInfo() */
+  window.__mesaInfo = function () {
+    return {
+      cenario: atual ? atual.chave : null,
+      drawCalls: renderer.info.render.calls,
+      triangulos: renderer.info.render.triangles,
+      geometrias: renderer.info.memory.geometries,
+      texturas: renderer.info.memory.textures,
+      programas: renderer.info.programs ? renderer.info.programs.length : null
+    };
+  };
 })();

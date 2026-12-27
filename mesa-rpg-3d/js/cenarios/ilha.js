@@ -2395,7 +2395,7 @@ window.CENARIOS['ilha'] = {
     util.fundirEstaticos(veleiro.grupo);
     util.fundirEstaticos(guardaSol);
     if (bandeiraMirante) util.fundirEstaticos(bandeiraMirante);
-    util.fundirEstaticos(grupo);
+    util.fundirEstaticos(grupo, { celula: 16 }); /* celulas p/ culling por distancia/frustum */
 
     return {
       grupo: grupo,

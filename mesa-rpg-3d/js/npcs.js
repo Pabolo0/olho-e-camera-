@@ -488,16 +488,60 @@
             e.sentido = -(e.sentido || 1);
           }
         }
-      } else if (dist < 0.22) {
+      } else if (dist < 0.30) {
+        e.melhorDist = undefined; e.semProgresso = 0; e.tentativas = 0;
         e.espera = destino.espera !== undefined ? destino.espera
           : (opcoes.espera || 2.5);
         if (opcoes.aoChegar) opcoes.aoChegar(npc, destino);
       } else {
         var vel = opcoes.velocidade || 1.55;
         npc.velocidade = vel;
+        /* direcao com desvio tangencial: colisor perto empurra de lado
+           (contorna fonte/barraca/predio em vez de empurrar reto e travar) */
+        var mx = dx / dist, mz = dz / dist;
+        for (var j = 0; j < colisores.length; j++) {
+          var cj = colisores[j];
+          if (cj.yMin !== undefined && (npc.estado.yBase || 0) < cj.yMin) continue;
+          if (cj.yMax !== undefined && (npc.estado.yBase || 0) > cj.yMax) continue;
+          var ax = npc.grupo.position.x - cj.x;
+          var az = npc.grupo.position.z - cj.z;
+          var alcance = cj.raio + 1.15;
+          var da = Math.hypot(ax, az);
+          if (da > 0.001 && da < alcance) {
+            var forca = (1 - da / alcance) * 1.6;
+            /* tangente que mais aponta pro destino */
+            var tx = -az / da, tz = ax / da;
+            if (tx * mx + tz * mz < 0) { tx = -tx; tz = -tz; }
+            mx += tx * forca + (ax / da) * forca * 0.55;
+            mz += tz * forca + (az / da) * forca * 0.55;
+          }
+        }
+        /* watchdog anti-travamento: sem progredir, desvia de lado por
+           um instante; insistindo, pula o ponto (nunca fica preso) */
+        if (e.melhorDist === undefined || dist < e.melhorDist - 0.08) {
+          e.melhorDist = dist; e.semProgresso = 0;
+        } else {
+          e.semProgresso = (e.semProgresso || 0) + dt;
+        }
+        if (e.desvioAte && t < e.desvioAte) {
+          var ladoDesvio = e.ladoDesvio || 1;
+          var px = -mz * ladoDesvio, pz = mx * ladoDesvio;
+          mx += px * 1.8; mz += pz * 1.8;
+        } else if (e.semProgresso > 2.2) {
+          e.tentativas = (e.tentativas || 0) + 1;
+          e.semProgresso = 0; e.melhorDist = undefined;
+          if (e.tentativas >= 3) {
+            e.tentativas = 0;
+            e.espera = 0.4; /* desiste deste ponto e segue a rota */
+          } else {
+            e.ladoDesvio = -(e.ladoDesvio || 1);
+            e.desvioAte = t + 1.1;
+          }
+        }
+        var normaM = Math.hypot(mx, mz) || 1;
         var passo = Math.min(dist, vel * dt);
-        npc.grupo.position.x += (dx / dist) * passo;
-        npc.grupo.position.z += (dz / dist) * passo;
+        npc.grupo.position.x += (mx / normaM) * passo;
+        npc.grupo.position.z += (mz / normaM) * passo;
         /* desvio suave dos colisores do cenário */
         for (var i = 0; i < colisores.length; i++) {
           var c = colisores[i];
@@ -513,7 +557,7 @@
             npc.grupo.position.z = c.z + (cz / d) * minimo;
           }
         }
-        var rotAlvo = Math.atan2(dx, dz);
+        var rotAlvo = Math.atan2(mx, mz);
         npc.rotY += difAng(rotAlvo, npc.rotY) * Math.min(1, dt * 6);
         if (opcoes.aoAndar) opcoes.aoAndar(npc, t, dt);
       }
@@ -1201,7 +1245,7 @@
     novoNPC({
       nome: 'Mira', papel: 'vendedora de roupas', raca: 'meio-elfo',
       classe: 'bardo', estiloCabelo: 'longo',
-      x: 7.55, z: 2.95, rotY: 0.35,
+      x: 7.85, z: 2.05, rotY: 0.35,
       falas: [
         'Esse tecido combina com os seus olhos, acredite!',
         'Capa nova, vida nova. É o que eu sempre digo.',
@@ -1216,7 +1260,7 @@
     novoNPC({
       nome: 'Borg', papel: 'cliente', raca: 'meio-orc', classe: 'barbaro',
       estiloCabelo: 'moicano', barba: false,
-      x: 6.35, z: 4.35, rotY: 2.2,
+      x: 5.55, z: 5.35, rotY: 2.2,
       falas: [
         'Borg bonito? Borg acha que sim.',
         'Tecido macio. Não aperta o braço. Bom.',
@@ -1246,8 +1290,8 @@
         'Se chover, corre pra dentro que eu guardo seu lugar.'
       ],
       comportamento: compGarcom([
-        { x: -9.6, z: 2.55, rotY: 2.6, espera: 3.5 },
-        { x: -7.3, z: 3.4, rotY: -Math.PI / 2, espera: 3 },
+        { x: -9.6, z: 1.55, rotY: 2.6, espera: 3.5 },
+        { x: -7.0, z: 2.2, rotY: -Math.PI / 2, espera: 3 },
         { x: -10.5, z: 4.3, rotY: Math.PI / 2, espera: 3 }
       ]),
       preparar: function (npc) {
@@ -1477,8 +1521,14 @@
           npc.grupo.position.x, npc.grupo.position.z,
           npc.estado.yBase || 0) + (npc.estado.yExtra || 0);
       }
-      /* longe demais: não anima detalhe (a pose fica) */
-      if (dist > 30) continue;
+      /* longe demais: nao anima detalhe, mas o comportamento continua
+         (quem anda por rota nao congela longe do jogador) */
+      if (dist > 34) {
+        if (npc.comportamento) npc.comportamento(npc, t, dt);
+        npc.grupo.visible = dist <= 55;
+        continue;
+      }
+      npc.grupo.visible = true;
       /* ordem: primeiro o animar() do boneco (idle/passada, com a
          velocidade do frame anterior), depois o comportamento
          sobrescreve as partes que ele manda (sentado, bebendo...) */

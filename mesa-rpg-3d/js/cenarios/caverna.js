@@ -1851,7 +1851,7 @@ window.CENARIOS['caverna'] = {
     // dentro dos grupos que se movem, o resto é rígido: funde lá dentro
     chamas.forEach(function (c) { util.fundirEstaticos(c.grupo); });
     morcegos.forEach(function (m) { util.fundirEstaticos(m.grupo); });
-    util.fundirEstaticos(grupo);
+    util.fundirEstaticos(grupo, { celula: 16 }); /* celulas p/ culling por distancia/frustum */
 
     return {
       grupo: grupo,

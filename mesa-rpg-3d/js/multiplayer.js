@@ -88,7 +88,8 @@
       x: numeroSeguro(p && p.x, 0), y: numeroSeguro(p && p.y, 0),
       z: numeroSeguro(p && p.z, 0), rot: numeroSeguro(p && p.rot, 0),
       cenario: (p && p.cenario) || cenarioLocal,
-      estado: (p && p.estado) || 'parado'
+      estado: (p && p.estado) || 'parado',
+      armaGuardada: !!(p && p.armaGuardada)
     };
   }
 
@@ -205,7 +206,8 @@
       },
       alvo: null,
       cenario: pos.cenario || cenarioSala || cenarioLocal,
-      estadoAnim: pos.estado || 'parado'
+      estadoAnim: pos.estado || 'parado',
+      armaGuardada: !!pos.armaGuardada
     };
     registro.alvo = {
       x: registro.pos.x, y: registro.pos.y,
@@ -214,6 +216,9 @@
     boneco.grupo.position.set(registro.pos.x, registro.pos.y, registro.pos.z);
     boneco.grupo.rotation.y = registro.pos.rot;
     aplicarAparenciaRemoto(registro);
+    if (boneco.definirArmaGuardada) {
+      boneco.definirArmaGuardada(registro.armaGuardada);
+    }
     desenharPlaquinha(registro);
     atualizarVisibilidade(registro);
     ganchos.cena.add(boneco.grupo);
@@ -405,6 +410,12 @@
             atualizarVisibilidade(registro);
           }
           registro.estadoAnim = msg.estado || 'parado';
+          if (!!msg.armaGuardada !== registro.armaGuardada) {
+            registro.armaGuardada = !!msg.armaGuardada;
+            if (registro.boneco.definirArmaGuardada) {
+              registro.boneco.definirArmaGuardada(registro.armaGuardada);
+            }
+          }
         }
         break;
       case 'chat':
@@ -727,7 +738,8 @@
       var p = posicaoLocal();
       enviar({
         type: 'mover', x: p.x, y: p.y, z: p.z, rot: p.rot,
-        cenario: p.cenario, estado: p.estado
+        cenario: p.cenario, estado: p.estado,
+        armaGuardada: p.armaGuardada
       });
     },
     enviarChat: function (texto) {

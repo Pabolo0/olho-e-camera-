@@ -2363,7 +2363,7 @@
         util.fundirEstaticos(anim.cavalo.pescoco);
         if (anim.cavalo.rabo) util.fundirEstaticos(anim.cavalo.rabo);
       }
-      util.fundirEstaticos(grupo);
+      util.fundirEstaticos(grupo, { celula: 16 }); /* celulas p/ culling por distancia/frustum */
 
       return {
         grupo: grupo,
