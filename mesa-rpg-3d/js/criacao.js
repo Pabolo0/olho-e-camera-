@@ -1038,21 +1038,38 @@
     var d = DND();
     var lista = d && d.MAGIAS_XANATHAR && d.MAGIAS_XANATHAR[personagem.classe];
     if (!lista) return '';
+    var nivel = personagem.nivel || 1;
+    var circuloMax = d.circuloMaximo ? d.circuloMaximo(personagem.classe, nivel) : 9;
+    var limiteTruques = d.TRUQUES_CONHECIDOS && d.TRUQUES_CONHECIDOS[personagem.classe]
+      ? d.TRUQUES_CONHECIDOS[personagem.classe][nivel - 1] : null;
     var conhecidas = personagem.magiasConhecidas || [];
     var preparadas = personagem.magiasPreparadas || [];
+    var truquesEscolhidos = (lista[0] || []).filter(function (nome) {
+      return conhecidas.indexOf(nome) >= 0;
+    }).length;
     var html = '<div class="campo-rotulo">Magias do Xanathar</div>' +
       '<p class="texto-apoio">Clique: conhecida → preparada → tirar. ' +
-      'Espaços de magia ficam na ficha.</p>';
+      'Espaços de magia ficam na ficha.' +
+      (limiteTruques ? ' Truques: ' + truquesEscolhidos + ' de ' +
+        limiteTruques + ' no nível ' + nivel + '.' : '') + '</p>';
     Object.keys(lista).sort(function (a, b) { return a - b; }).forEach(function (circulo) {
-      html += '<div class="linha-magias"><span class="rotulo-controle">' +
-        (Number(circulo) === 0 ? 'Truques' : circulo + 'º círculo') + '</span>' +
+      var c = Number(circulo);
+      var liberado = c === 0 ? !!limiteTruques : c <= circuloMax;
+      var nivelLibera = liberado ? null
+        : (d.nivelParaCirculo ? d.nivelParaCirculo(personagem.classe, c) : null);
+      html += '<div class="linha-magias' + (liberado ? '' : ' bloqueada') +
+        '"><span class="rotulo-controle">' +
+        (c === 0 ? 'Truques' : circulo + 'º círculo') +
+        (liberado ? '' : ' 🔒' + (nivelLibera
+          ? ' · libera no nível ' + nivelLibera : '')) + '</span>' +
         lista[circulo].map(function (nome) {
           var estado = preparadas.indexOf(nome) >= 0 ? ' preparada'
             : (conhecidas.indexOf(nome) >= 0 ? ' conhecida' : '');
           var marca = preparadas.indexOf(nome) >= 0 ? '★ '
             : (conhecidas.indexOf(nome) >= 0 ? '✦ ' : '');
           return '<button type="button" class="chip-opcao chip-magia' + estado +
-            '" data-magia="' + escaparHtml(nome) + '">' + marca +
+            '" data-magia="' + escaparHtml(nome) + '" data-circulo="' + c + '"' +
+            (liberado ? '' : ' disabled aria-disabled="true"') + '>' + marca +
             escaparHtml(nome) + '</button>';
         }).join('') + '</div>';
     });
@@ -1073,6 +1090,21 @@
           } else if (ci >= 0) {
             personagem.magiasPreparadas.push(nome);
           } else {
+            /* truque novo respeita o limite da classe no nível */
+            if (Number(chip.getAttribute('data-circulo')) === 0) {
+              var d = DND();
+              var limite = d && d.TRUQUES_CONHECIDOS &&
+                d.TRUQUES_CONHECIDOS[personagem.classe]
+                ? d.TRUQUES_CONHECIDOS[personagem.classe]
+                    [(personagem.nivel || 1) - 1] : null;
+              var lista = d && d.MAGIAS_XANATHAR &&
+                d.MAGIAS_XANATHAR[personagem.classe];
+              var escolhidos = ((lista && lista[0]) || []).filter(
+                function (n) {
+                  return personagem.magiasConhecidas.indexOf(n) >= 0;
+                }).length;
+              if (limite && escolhidos >= limite) return;
+            }
             personagem.magiasConhecidas.push(nome);
           }
           aoMudar();

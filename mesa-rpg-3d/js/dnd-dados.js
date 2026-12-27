@@ -1414,6 +1414,34 @@
     'patrulheiro': truquesPorLimiar([])
   };
 
+  /* círculo máximo de magia que a classe alcança no nível, derivado da
+     tabela de espaços: pleno sobe a cada 2 níveis (1º nv1 ... 9º nv17),
+     pacto até o 5º (nv1/3/5/7/9), metade do nv2 até o 5º (nv17).
+     -1 = ainda não conjura (paladino/patrulheiro nv1, não-conjurador).
+     Truque (círculo 0) só para quem tem truques conhecidos no nível. */
+  DND.circuloMaximo = function (classeChave, nivel) {
+    var tipo = TIPO_CONJURACAO[classeChave] || null;
+    var nv = Math.max(1, Math.min(20, Math.round(Number(nivel) || 1)));
+    if (!tipo) return -1;
+    if (tipo === 'pacto') return DND.ESPACOS_MAGIA.pacto[nv - 1].nivelEspaco;
+    return DND.ESPACOS_MAGIA[tipo][nv - 1].length;
+  };
+  /* nível em que o círculo libera para a classe (null = nunca) */
+  DND.nivelParaCirculo = function (classeChave, circulo) {
+    var c = Number(circulo);
+    if (c === 0) {
+      var truques = DND.TRUQUES_CONHECIDOS[classeChave] || [];
+      for (var nv = 1; nv <= 20; nv++) {
+        if (truques[nv - 1]) return nv;
+      }
+      return null;
+    }
+    for (var n = 1; n <= 20; n++) {
+      if (DND.circuloMaximo(classeChave, n) >= c) return n;
+    }
+    return null;
+  };
+
   /* ---------------- aparência: paletas restritas por raça ----------------
      Cada raça (e sub-raça, quando difere) define SÓ as cores que ela pode
      ter no D&D: pele/escama, cabelo e olhos, mais estilos de cabelo e se
@@ -1925,20 +1953,32 @@
 
     /* magias conhecidas/preparadas: nomes escolhidos da lista do
        Xanathar da classe (p.magiasConhecidas / p.magiasPreparadas);
-       preparada só vale se estiver entre as conhecidas */
+       preparada só vale se estiver entre as conhecidas. Círculo acima
+       do que o nível alcança não vale (salvo antigo / nível baixado),
+       e truques conhecidos respeitam o limite da classe no nível. */
     var listaMagias = DND.MAGIAS_XANATHAR[p.classe] || {};
+    var circuloMax = DND.circuloMaximo(p.classe, nivel);
+    var limiteTruques = DND.TRUQUES_CONHECIDOS[p.classe]
+      ? DND.TRUQUES_CONHECIDOS[p.classe][nivel - 1] : null;
     var magiasValidas = {};
     Object.keys(listaMagias).forEach(function (circulo) {
+      var c = Number(circulo);
+      if (c === 0 ? !limiteTruques : c > circuloMax) return;
       listaMagias[circulo].forEach(function (nome) {
-        magiasValidas[nome] = Number(circulo);
+        magiasValidas[nome] = c;
       });
     });
     function filtrarMagias(nomes, base) {
       var saida = [];
+      var truquesUsados = 0;
       (Array.isArray(nomes) ? nomes : []).forEach(function (nome) {
         if (magiasValidas[nome] == null) return;
         if (base && base.indexOf(nome) < 0) return;
         if (saida.indexOf(nome) >= 0) return;
+        if (!base && magiasValidas[nome] === 0) {
+          if (truquesUsados >= limiteTruques) return;
+          truquesUsados++;
+        }
         saida.push(nome);
       });
       return saida.sort(function (a, b) {

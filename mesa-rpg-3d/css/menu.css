@@ -1223,3 +1223,5 @@ body.qualidade-baixa .tela-overlay {
 }
 .chip-magia.conhecida { border-color: rgba(201, 162, 75, 0.9); color: #ffe9b8; }
 .chip-magia.preparada { background: rgba(152, 20, 21, 0.75); color: #fff3d6; border-color: #e8c98f; }
+.linha-magias.bloqueada { opacity: 0.45; }
+.linha-magias.bloqueada .chip-magia { cursor: not-allowed; }
