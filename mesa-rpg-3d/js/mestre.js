@@ -1598,6 +1598,14 @@
       botao.addEventListener('click', function () {
         monstroFicha = m;
         monstroTamanho = m.tamanho;
+        /* se a ferramenta de colocar já está armada, trocar de monstro
+           na lista troca o armado junto — senão o clique no chão
+           colocava o monstro anterior (bug do "tudo vira Abutre") */
+        if (tipoSelecionado === 'monstro') {
+          monstroArmado = m;
+          avisar('👹 ' + m.nome +
+            ': clica/toca no chão para colocar · R gira · Esc sai.');
+        }
         atualizarListaMonstros();
         atualizarFichaMonstro();
         botao.blur();
