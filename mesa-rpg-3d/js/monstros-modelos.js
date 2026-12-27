@@ -478,8 +478,16 @@
     var b = Math.min(255, Math.round((hex & 255) * fator));
     return (r << 16) | (g << 8) | b;
   }
+  /* Superfície lisa do dragão: smooth shading + segmentos suficientes
+     pra faceta não aparecer (o resto do jogo segue flat/low-poly). */
+  function liso(op) {
+    var o = { flatShading: false };
+    if (op) Object.keys(op).forEach(function (k) { o[k] = op[k]; });
+    return o;
+  }
   function esfera(g, r, cor, x, y, z, op) {
-    var m = peca(new THREE.SphereGeometry(r, 18, 14), mat(cor, op), x, y, z);
+    var m = peca(new THREE.SphereGeometry(r, 28, 20),
+      mat(cor, liso(op)), x, y, z);
     g.add(m); return m;
   }
   function osso(g, a, b, r1, r2, cor, op) {
@@ -487,7 +495,8 @@
     var vb = new THREE.Vector3(b[0], b[1], b[2]);
     var dir = vb.clone().sub(va);
     var comp = dir.length() || 0.001;
-    var m = peca(new THREE.CylinderGeometry(r2, r1, comp, 10), mat(cor, op),
+    var m = peca(new THREE.CylinderGeometry(r2, r1, comp, 16),
+      mat(cor, liso(op)),
       (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
     m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0),
       dir.normalize());
@@ -496,7 +505,7 @@
   /* tubo curvo: pontos [x,y,z,raio] com esfera em cada junta */
   function tubo(g, pts, cor, op) {
     for (var i = 0; i < pts.length; i++) {
-      es(g, pts[i][3], cor, pts[i][0], pts[i][1], pts[i][2], op);
+      esfera(g, pts[i][3], cor, pts[i][0], pts[i][1], pts[i][2], op);
       if (i < pts.length - 1) {
         osso(g, pts[i], pts[i + 1], pts[i][3] * 0.94,
           pts[i + 1][3] * 0.94, cor, op);
@@ -524,27 +533,44 @@
     forma.quadraticCurveTo(X(0.2), Y(-0.58), X(0.04), Y(-0.46));
     forma.quadraticCurveTo(X(-0.04), Y(-0.18), X(0), Y(0.08));
     var geo = new THREE.ExtrudeGeometry(forma, {
-      depth: 0.025, bevelEnabled: true, bevelThickness: 0.012,
-      bevelSize: 0.012, bevelSegments: 1, curveSegments: 7
+      depth: 0.018, bevelEnabled: true, bevelThickness: 0.008,
+      bevelSize: 0.008, bevelSegments: 2, curveSegments: 14
     });
-    var membrana = peca(geo, mat(corMembrana, {
+    var membrana = peca(geo, mat(corMembrana, liso({
       transparent: true, opacity: opacidade != null ? opacidade : 0.96,
       side: THREE.DoubleSide
-    }), 0, 0, -0.012);
+    })), 0, 0, -0.009);
     asa.add(membrana);
     /* braço da asa + dedos irradiando do pulso */
     var ombro = [X(0), Y(0.08), 0.03], cotovelo = [X(0.24), Y(0.42), 0.03],
       pulso = [X(0.52), Y(0.54), 0.03];
     osso(asa, ombro, cotovelo, 0.06 * esc, 0.048 * esc, cor);
     osso(asa, cotovelo, pulso, 0.048 * esc, 0.04 * esc, cor);
-    es(asa, 0.075 * esc, cor, ombro[0], ombro[1], 0.03);
-    es(asa, 0.055 * esc, cor, pulso[0], pulso[1], 0.03);
-    [[1.58, 0.78], [1.18, -0.02], [0.8, -0.36], [0.44, -0.54]]
-      .forEach(function (ponta) {
-        osso(asa, pulso, [X(ponta[0]), Y(ponta[1]), 0.03],
-          0.03 * esc, 0.013 * esc, cor);
-      });
-    var garra = co(asa, 0.032 * esc, 0.17 * esc, OSSO, X(0.56), Y(0.62), 0.05);
+    esfera(asa, 0.075 * esc, cor, ombro[0], ombro[1], 0.03);
+    esfera(asa, 0.055 * esc, cor, pulso[0], pulso[1], 0.03);
+    var pontas = [[1.58, 0.78], [1.18, -0.02], [0.8, -0.36], [0.44, -0.54]];
+    pontas.forEach(function (ponta) {
+      osso(asa, pulso, [X(ponta[0]), Y(ponta[1]), 0.03],
+        0.03 * esc, 0.013 * esc, cor);
+      /* nervura secundária: do meio do dedo até a borda recortada */
+      var meio = [(pulso[0] + X(ponta[0])) / 2,
+        (pulso[1] + Y(ponta[1])) / 2, 0.026];
+      osso(asa, meio, [X(ponta[0] * 0.94), Y(ponta[1] - 0.1), 0.026],
+        0.011 * esc, 0.006 * esc, escurecer(corMembrana, 0.72));
+    });
+    /* nervuras em arco ligando os dedos (teia da membrana) */
+    [0.45, 0.72].forEach(function (t) {
+      for (var i = 0; i < pontas.length - 1; i++) {
+        var a = [pulso[0] + (X(pontas[i][0]) - pulso[0]) * t,
+          pulso[1] + (Y(pontas[i][1]) - pulso[1]) * t, 0.024];
+        var b = [pulso[0] + (X(pontas[i + 1][0]) - pulso[0]) * t,
+          pulso[1] + (Y(pontas[i + 1][1]) - pulso[1]) * t, 0.024];
+        osso(asa, a, b, 0.008 * esc, 0.008 * esc,
+          escurecer(corMembrana, 0.78));
+      }
+    });
+    var garra = co(asa, 0.032 * esc, 0.17 * esc, 0xf2ead2,
+      X(0.56), Y(0.62), 0.05, liso(), 14);
     garra.rotation.z = lado * -0.7;
     g.add(asa);
     return asa;
@@ -620,6 +646,12 @@
       var corMembrana = osseo ? escurecer(cor2, 0.55) :
         lum < 60 ? escurecer(cor2, 0.7) : escurecer(cor, 0.68);
       var corOlho = osseo || sombras ? cor2 : 0xffd23e;
+      /* paleta organizada por cor do dragão */
+      var corEscama = osseo ? escurecer(cor, 0.88) : escurecer(cor, 0.82);
+      var corPlaca = escurecer(cor2, 0.88);
+      var corEspinho = osseo ? OSSO : escurecer(cor2, 0.82);
+      var corChifre = osseo ? OSSO : cor2;
+      var corGarra = 0xf2ead2;
       var esp = filhote ? 0.55 : anciao ? 1.4 : 1; /* tamanho dos espinhos */
 
       function perna(lado, z, grande, xBase) {
@@ -629,16 +661,18 @@
         osso(g, [x + lado * 0.04, 0.6, z + 0.02],
           [x + lado * 0.05, 0.17, z + 0.07], 0.105 * grande, 0.082 * grande,
           cor);
-        var pata = es(g, 0.15 * grande, cor, x + lado * 0.05, 0.09, z + 0.15);
+        var pata = esfera(g, 0.15 * grande, cor, x + lado * 0.05, 0.09,
+          z + 0.15);
         pata.scale.set(1.05, 0.55, 1.42);
         [-0.09, 0, 0.09].forEach(function (dx) {
-          var garra = co(g, 0.034, 0.17, OSSO,
-            x + lado * 0.05 + dx * grande, 0.07, z + 0.36);
+          var garra = co(g, 0.034, 0.17, corGarra,
+            x + lado * 0.05 + dx * grande, 0.07, z + 0.36, liso(), 14);
           garra.rotation.x = 1.85;
         });
       }
       function espinho(x, y, z, h) {
-        var e = co(g, 0.065 * esp, h * esp, osseo ? OSSO : cor2, x, y, z);
+        var e = co(g, 0.065 * esp, h * esp, corEspinho, x, y, z, liso(), 14);
+        e.scale.set(0.72, 1, 1.15); /* lâmina, não cone redondo */
         e.rotation.x = -0.5;
         return e;
       }
@@ -649,11 +683,11 @@
         var topo = esfera(g, 0.6, escurecer(cor, 0.8), 0, 0.88, -0.14);
         topo.scale.set(0.92, 0.55, 1.1);
         [0.42, 0.05, -0.32, -0.66].forEach(function (z) {
-          var placa = es(g, 0.24, escurecer(cor2, 0.85), 0, 1.08, z);
+          var placa = esfera(g, 0.24, corPlaca, 0, 1.08, z);
           placa.scale.set(1.15, 0.42, 0.95);
         });
-        var borda = peca(new THREE.TorusGeometry(0.72, 0.09, 9, 26),
-          mat(cor2), 0, 0.58, -0.12);
+        var borda = peca(new THREE.TorusGeometry(0.72, 0.09, 14, 40),
+          mat(cor2, liso()), 0, 0.58, -0.12);
         borda.rotation.x = Math.PI / 2;
         borda.scale.set(1.02, 1.22, 0.55);
         g.add(borda);
@@ -668,13 +702,16 @@
           [0, 1.18, 1.02, 0.15]], cor);
         var cabT = esfera(g, 0.24, cor, 0, 1.3, 1.14);
         cabT.scale.set(0.9, 0.8, 1.1);
-        var bico = co(g, 0.14, 0.34, cor2, 0, 1.24, 1.42);
+        var bico = co(g, 0.14, 0.34, corChifre, 0, 1.24, 1.42, liso(), 18);
         bico.rotation.x = Math.PI / 2 + 0.25;
         bico.scale.set(1.15, 1, 0.55);
-        olhos(g, 0.14, 1.38, 1.3, 0xffd23e, 0.05);
+        [-1, 1].forEach(function (s) {
+          esfera(g, 0.05, 0xffd23e, s * 0.14, 1.38, 1.3,
+            { emissive: 0xffaa00, emissiveIntensity: 1.6 });
+        });
         [-1, 1].forEach(function (s) {
           tubo(g, [[s * 0.13, 1.46, 1.02, 0.045], [s * 0.19, 1.6, 0.84, 0.032],
-            [s * 0.22, 1.64, 0.64, 0.014]], cor2);
+            [s * 0.22, 1.64, 0.64, 0.014]], corChifre);
         });
         tubo(g, [[0, 0.55, -0.9, 0.16], [0, 0.4, -1.28, 0.11],
           [0.06, 0.3, -1.55, 0.06]], cor);
@@ -689,23 +726,37 @@
       peito.scale.set(0.96, 0.96, 1.12);
       var ombros = esfera(g, 0.4, cor, 0, 1.2, 0.36);
       ombros.scale.set(1.08, 0.78, 0.92);
+      /* ponte entre quadril e peito: some a emenda dos esferoides */
+      var ponte = esfera(g, 0.5, cor, 0, 1.0, -0.08);
+      ponte.scale.set(0.93, 0.9, 1.1);
+      var basePescoco = esfera(g, 0.34, cor, 0, 1.3, 0.52);
+      basePescoco.scale.set(0.95, 0.85, 1);
+      if (!osseo) {
+        /* fileira de placas de escama ao longo das costas */
+        [[1.47, 0.34], [1.5, 0.02], [1.47, -0.3], [1.4, -0.6]]
+          .forEach(function (pp) {
+            var escama = esfera(g, 0.2, corEscama, 0, pp[0], pp[1]);
+            escama.scale.set(1.25, 0.34, 0.95);
+          });
+      }
       if (osseo) {
         [0.38, 0.08, -0.22, -0.52].forEach(function (z) {
-          var costela = peca(new THREE.TorusGeometry(0.47, 0.033, 7, 20),
-            mat(OSSO), 0, 1.0, z);
+          var costela = peca(new THREE.TorusGeometry(0.47, 0.033, 12, 36),
+            mat(OSSO, liso()), 0, 1.0, z);
           costela.scale.set(0.92, 1, 1);
           g.add(costela);
         });
       } else {
         var barriga = esfera(g, 0.45, cor2, 0, 0.8, -0.02);
         barriga.scale.set(0.8, 0.82, 1.45);
-        [0.48, 0.18, -0.12, -0.42, -0.68].forEach(function (z) {
-          var placa = peca(new THREE.TorusGeometry(0.37, 0.032, 7, 18,
-            Math.PI), mat(escurecer(cor2, 0.85)), 0, 0.95, z);
-          placa.rotation.z = Math.PI;
-          placa.scale.set(0.88, 1, 1);
-          g.add(placa);
-        });
+        [0.52, 0.3, 0.08, -0.14, -0.36, -0.56, -0.72]
+          .forEach(function (z, i) {
+            var placa = peca(new THREE.TorusGeometry(0.365, 0.027, 10, 32,
+              Math.PI), mat(i % 2 ? corPlaca : cor2, liso()), 0, 0.94, z);
+            placa.rotation.z = Math.PI;
+            placa.scale.set(0.86, 1, 1);
+            g.add(placa);
+          });
       }
 
       /* ---- pescoço curvo segmentado + garganta clara ---- */
@@ -714,8 +765,16 @@
       if (!osseo) {
         [[1.26, 0.64, 0.2], [1.5, 0.82, 0.17], [1.72, 0.94, 0.145]]
           .forEach(function (p) {
-            var garganta = es(g, p[2], cor2, 0, p[0], p[1]);
+            var garganta = esfera(g, p[2], cor2, 0, p[0], p[1]);
             garganta.scale.set(0.75, 0.72, 1.1);
+          });
+        /* anéis de escama em volta do pescoço */
+        [[1.34, 0.63, 0.285], [1.55, 0.79, 0.24], [1.74, 0.91, 0.205]]
+          .forEach(function (p) {
+            var anel = peca(new THREE.TorusGeometry(p[2], 0.02, 10, 32),
+              mat(corEscama, liso()), 0, p[0], p[1]);
+            anel.rotation.x = -1.02;
+            g.add(anel);
           });
       }
 
@@ -730,17 +789,26 @@
       var testa = esfera(cabeca, 0.2, cor, 0, 0.1, 0.1);
       testa.scale.set(1.05, 0.6, 0.9);
       var focinho = esfera(cabeca, 0.2, cor, 0, -0.05, 0.3);
-      focinho.scale.set(0.78, 0.64, 1.55);
+      focinho.scale.set(0.84, 0.64, 1.55);
+      /* bochechas: ligam crânio e focinho sem degrau */
+      [-1, 1].forEach(function (s) {
+        var bochecha = esfera(cabeca, 0.15, cor, s * 0.11, -0.08, 0.14);
+        bochecha.scale.set(0.8, 0.85, 1.25);
+      });
       var nariz = esfera(cabeca, 0.13, cor, 0, 0.02, 0.52);
       nariz.scale.set(0.85, 0.6, 1);
       var mandibula = esfera(cabeca, 0.16, osseo ? cor : cor2, 0, -0.19, 0.26);
-      mandibula.scale.set(0.72, 0.42, 1.45);
+      mandibula.scale.set(0.78, 0.42, 1.45);
+      /* linha da boca fechada: faixa escura entre focinho e mandíbula,
+         os dentes nascem dela (nada voando fora da boca) */
+      var boca = esfera(cabeca, 0.15, escurecer(cor, 0.45), 0, -0.145, 0.3);
+      boca.scale.set(0.78, 0.3, 1.5);
       [-1, 1].forEach(function (s) {
-        es(cabeca, filhote ? 0.066 : 0.052, corOlho, s * 0.155, 0.07, 0.2,
-          { emissive: corOlho, emissiveIntensity: 1.6 });
-        es(cabeca, 0.028, ESCURO, s * 0.065, 0.06, 0.6);
+        esfera(cabeca, filhote ? 0.066 : 0.052, corOlho, s * 0.155, 0.07,
+          0.2, { emissive: corOlho, emissiveIntensity: 1.6 });
+        esfera(cabeca, 0.028, ESCURO, s * 0.065, 0.06, 0.6);
         var sobrancelha = co(cabeca, 0.04 * esp, 0.2 * esp,
-          osseo ? OSSO : cor2, s * 0.16, 0.18, 0.14);
+          corEspinho, s * 0.16, 0.18, 0.14, liso(), 14);
         sobrancelha.rotation.x = -0.7;
         sobrancelha.rotation.z = s * -0.35;
         /* chifre curvado pra trás em 3 segmentos */
@@ -749,32 +817,52 @@
           [s * 0.15, 0.16, -0.08, 0.055],
           [s * 0.22, 0.16 + 0.14 * compChifre, -0.08 - 0.22 * compChifre, 0.04],
           [s * 0.26, 0.16 + 0.18 * compChifre, -0.08 - 0.47 * compChifre, 0.016]
-        ], osseo ? OSSO : cor2);
+        ], corChifre);
+        /* anéis no chifre */
+        [[0.185, 0.16 + 0.07 * compChifre, -0.08 - 0.11 * compChifre, 0.05],
+         [0.24, 0.16 + 0.16 * compChifre, -0.08 - 0.35 * compChifre, 0.032]]
+          .forEach(function (p) {
+            var anelC = peca(new THREE.TorusGeometry(p[3], 0.009, 8, 20),
+              mat(escurecer(corChifre, 0.75), liso()),
+              s * p[0], p[1], p[2]);
+            anelC.rotation.x = -2.85;
+            anelC.rotation.z = s * 0.12;
+            cabeca.add(anelC);
+          });
         /* barbatana/orelha lateral achatada */
         var barbatana = co(cabeca, 0.13, 0.36, corMembrana,
           s * 0.28, -0.04, -0.14,
-          { transparent: true, opacity: 0.95, side: THREE.DoubleSide });
+          liso({ transparent: true, opacity: 0.95,
+            side: THREE.DoubleSide }), 18);
         barbatana.scale.set(0.32, 1, 0.72);
         barbatana.rotation.z = s * 1.95;
         barbatana.rotation.x = -0.35;
-        /* dentes ao longo do focinho */
-        [0.34, 0.46].forEach(function (z) {
-          var dente = co(cabeca, 0.022, 0.09 * (filhote ? 0.6 : 1), OSSO,
-            s * 0.11, -0.16, z);
+        /* dentes DENTRO da linha da boca: superiores apontam pra baixo
+           nascendo da faixa da boca, inferiores menores pra cima entre
+           eles, presas maiores só no canto da frente. x acompanha o
+           afunilamento do focinho — nada fora nem lateral. */
+        var escDente = filhote ? 0.55 : anciao ? 1.15 : 1;
+        [[0.2, 0.088], [0.3, 0.084], [0.4, 0.072]].forEach(function (p) {
+          var dente = co(cabeca, 0.018, 0.075 * escDente, corGarra,
+            s * p[1], -0.155, p[0], liso(), 12);
           dente.rotation.x = Math.PI;
         });
-        var presa = co(cabeca, 0.028, 0.14 * (filhote ? 0.6 : 1), OSSO,
-          s * 0.1, -0.17, 0.58);
+        var presa = co(cabeca, 0.024, 0.12 * escDente, corGarra,
+          s * 0.055, -0.165, 0.5, liso(), 12);
         presa.rotation.x = Math.PI;
+        [[0.25, 0.07], [0.35, 0.064], [0.45, 0.048]].forEach(function (p) {
+          co(cabeca, 0.014, 0.05 * escDente, corGarra,
+            s * p[1], -0.165, p[0], liso(), 12);
+        });
       });
-      var queixo = co(cabeca, 0.04 * esp, 0.2 * esp, osseo ? OSSO : cor2,
-        0, -0.3, 0.4);
+      var queixo = co(cabeca, 0.04 * esp, 0.2 * esp, corEspinho,
+        0, -0.3, 0.4, liso(), 14);
       queixo.rotation.x = 2.7;
       if (fada) {
         [-1, 1].forEach(function (s) {
           tubo(cabeca, [[s * 0.08, 0.2, 0.05, 0.02],
             [s * 0.16, 0.42, 0.1, 0.014], [s * 0.24, 0.52, 0.18, 0.01]], cor2);
-          es(cabeca, 0.045, cor2, s * 0.26, 0.54, 0.2,
+          esfera(cabeca, 0.045, cor2, s * 0.26, 0.54, 0.2,
             { emissive: cor2, emissiveIntensity: 1.4 });
         });
       }
@@ -799,11 +887,13 @@
         [1.12, 0.13, -2.66, 0.04]];
       tubo(g, ptsCauda, cor);
       if (wyvern || pseudo) {
-        var ferrao = co(g, 0.07, pseudo ? 0.3 : 0.48, OSSO, 1.22, 0.26, -2.7);
+        var ferrao = co(g, 0.07, pseudo ? 0.3 : 0.48, corGarra, 1.22, 0.26,
+          -2.7, liso(), 14);
         ferrao.rotation.z = -0.9;
         ferrao.rotation.x = -0.4;
       } else {
-        var ponta = co(g, 0.11, 0.36, osseo ? OSSO : cor2, 1.26, 0.14, -2.7);
+        var ponta = co(g, 0.11, 0.36, corEspinho, 1.26, 0.14, -2.7,
+          liso(), 14);
         ponta.scale.set(1.5, 1, 0.45);
         ponta.rotation.z = -1.35;
       }
