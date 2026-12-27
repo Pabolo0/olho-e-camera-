@@ -32,7 +32,13 @@ const ESTADOS = ['parado', 'andar', 'correr', 'pular'];
 const ATRIBUTOS = ['FOR', 'DES', 'CON', 'INT', 'SAB', 'CAR'];
 const TIPOS_PROP = [
   'bau', 'barril', 'caixa', 'tocha', 'fogueira', 'placa', 'pedra', 'arvore',
-  'tenda', 'mesa', 'cadeira', 'portal', 'armadilha', 'tesouro',
+  'tenda', 'mesa', 'cadeira', 'portal', 'armadilha', 'tesouro', 'monstro',
+];
+const TAMANHOS_MONSTRO = ['Miúdo', 'Pequeno', 'Médio', 'Grande', 'Enorme', 'Imenso'];
+const TIPOS_CRIATURA = [
+  'Aberração', 'Besta', 'Celestial', 'Constructo', 'Corruptor', 'Dragão',
+  'Elemental', 'Fada', 'Gigante', 'Humanoide', 'Limo', 'Monstruosidade',
+  'Morto-vivo', 'Planta',
 ];
 const ACOES_JOGADOR = ['curar-tudo', 'dano', 'cura', 'xp', 'teleportar', 'teleportar-todos'];
 const MAX_PROPS = 200; // props por sala (substituir id existente não conta de novo)
@@ -248,6 +254,22 @@ function sanitizarProp(bruto) {
   if (tipo === 'placa') {
     const texto = textoLimpo(bruto.texto, 80);
     if (texto) prop.texto = texto;
+  }
+  if (tipo === 'monstro') {
+    // Token da biblioteca: nome curto, PV limitado, tamanho/tipo da
+    // whitelist (visual genérico no cliente), ND curto.
+    prop.nome = textoLimpo(bruto.nome, 60) || 'Monstro';
+    const pvMaxBruto = typeof bruto.pvMax === 'number' && Number.isFinite(bruto.pvMax)
+      ? Math.round(bruto.pvMax) : 1;
+    prop.pvMax = Math.min(9999, Math.max(1, pvMaxBruto));
+    const pvBruto = typeof bruto.pv === 'number' && Number.isFinite(bruto.pv)
+      ? Math.round(bruto.pv) : prop.pvMax;
+    prop.pv = Math.min(prop.pvMax, Math.max(0, pvBruto));
+    prop.tamanho = TAMANHOS_MONSTRO.includes(bruto.tamanho)
+      ? bruto.tamanho : 'Médio';
+    prop.tipoCriatura = TIPOS_CRIATURA.includes(bruto.tipoCriatura)
+      ? bruto.tipoCriatura : 'Monstruosidade';
+    prop.nd = textoLimpo(bruto.nd, 8);
   }
   if (CENARIOS.includes(bruto.cenario)) prop.cenario = bruto.cenario;
   return prop;

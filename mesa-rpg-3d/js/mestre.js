@@ -193,7 +193,10 @@
     { tipo: 'cadeira', nome: 'Cadeira', icone: '💺', solido: false, raio: 0.35, altura: 0.95 },
     { tipo: 'portal', nome: 'Portal', icone: '🌀', solido: false, raio: 1.1, altura: 2.4 },
     { tipo: 'armadilha', nome: 'Armadilha', icone: '⚠️', solido: false, raio: 0.6, altura: 0.3 },
-    { tipo: 'tesouro', nome: 'Tesouro', icone: '💰', solido: false, raio: 0.65, altura: 0.7 }
+    { tipo: 'tesouro', nome: 'Tesouro', icone: '💰', solido: false, raio: 0.65, altura: 0.7 },
+    /* monstro da biblioteca: colocado pela aba Monstros, não pela paleta;
+       raio/altura reais vêm do tamanho (ver escalaMonstro) */
+    { tipo: 'monstro', nome: 'Monstro', icone: '👹', solido: true, raio: 0.5, altura: 1.8, oculta: true }
   ];
   function definicaoProp(tipo) {
     for (var i = 0; i < TIPOS_PROP.length; i++) {
@@ -234,6 +237,8 @@
   var historicoSecreto = [];
   var cliqueCanvas = null;   // { x, y, tempo, id } p/ separar clique de arrasto
   var ultimoMovimentoMarcador = 0;
+  var monstroArmado = null;   // monstro da biblioteca pronto p/ colocar
+  var monstroFicha = null;    // monstro aberto na ficha rápida
 
   function $(id) { return document.getElementById(id); }
   function avisar(texto) {
@@ -749,6 +754,172 @@
     }
   };
 
+  /* ================= monstro na cena (biblioteca) =================
+     Boneco genérico por tipo/tamanho (sem arte copiada): silhueta e cor
+     por categoria, escala pelo tamanho, placa com nome + barra de PV. */
+  var ESCALA_TAMANHO = { 'Miúdo': 0.45, 'Pequeno': 0.75, 'Médio': 1,
+    'Grande': 1.55, 'Enorme': 2.3, 'Imenso': 3.4 };
+  var COR_TIPO = { 'Aberração': 0x7a4fd1, 'Besta': 0x8a6b4a,
+    'Celestial': 0xf2e3b8, 'Constructo': 0x8d929e, 'Corruptor': 0xa8232a,
+    'Dragão': 0xb03a2e, 'Elemental': 0x3a9ad5, 'Fada': 0x7fd18a,
+    'Gigante': 0xc9a06b, 'Humanoide': 0x5f7a4a, 'Limo': 0x4fd18a,
+    'Monstruosidade': 0x6b4a7a, 'Morto-vivo': 0xb8bfae, 'Planta': 0x3a7d3c };
+  function escalaMonstro(dados) {
+    return ESCALA_TAMANHO[dados.tamanho] || 1;
+  }
+  function placaMonstro(dados) {
+    var pv = Math.max(0, dados.pv || 0);
+    var pvMax = Math.max(1, dados.pvMax || pv || 1);
+    var frac = Math.max(0, Math.min(1, pv / pvMax));
+    var textura = window.util.texturaCanvas(512, 160, function (ctx) {
+      ctx.clearRect(0, 0, 512, 160);
+      ctx.fillStyle = 'rgba(16,6,8,0.82)';
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(56, 8, 400, 104, 22);
+      else ctx.rect(56, 8, 400, 104);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(232,201,143,0.85)';
+      ctx.lineWidth = 4;
+      ctx.stroke();
+      ctx.fillStyle = '#fff3d9';
+      ctx.font = '800 40px Inter, system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      var nome = String(dados.nome || 'Monstro');
+      if (nome.length > 22) nome = nome.slice(0, 21) + '…';
+      ctx.fillText(pv <= 0 ? '💀 ' + nome : nome, 256, 44);
+      /* barra de PV */
+      ctx.fillStyle = 'rgba(255,255,255,0.18)';
+      ctx.fillRect(96, 76, 320, 22);
+      ctx.fillStyle = frac > 0.5 ? '#3fae5f' : frac > 0.25 ? '#e0a32f' : '#e0342f';
+      ctx.fillRect(96, 76, 320 * frac, 22);
+      ctx.fillStyle = '#fff3d9';
+      ctx.font = '700 26px Inter, system-ui, sans-serif';
+      ctx.fillText('PV ' + pv + '/' + pvMax, 256, 88);
+    });
+    var material = new THREE.SpriteMaterial({
+      map: textura, transparent: true, depthWrite: false });
+    material.userData.descartavel = true;
+    var sprite = new THREE.Sprite(material);
+    var e = escalaMonstro(dados);
+    sprite.scale.set(2.1 * Math.min(1.6, e), 0.66 * Math.min(1.6, e), 1);
+    sprite.position.y = 2.15 * e + 0.35;
+    return sprite;
+  }
+  function asas(g, cor, e, animados) {
+    [-1, 1].forEach(function (lado) {
+      var asa = caixa(0.85, 0.5, 0.05, cor, lado * 0.55, 1.35, -0.22,
+        { transparent: true, opacity: 0.9 });
+      asa.rotation.z = lado * 0.55;
+      asa.rotation.y = lado * -0.35;
+      g.add(asa);
+    });
+  }
+  function construtorMonstro(dados, animados) {
+    var g = new THREE.Group();
+    var e = escalaMonstro(dados);
+    var cor = COR_TIPO[dados.tipoCriatura] || 0x7a5a8a;
+    var escuro = 0x2e2430;
+    var morto = (dados.pv || 0) <= 0;
+    var corpo = new THREE.Group();
+    var tipo = dados.tipoCriatura || '';
+    if (tipo === 'Limo' || tipo === 'Elemental') {
+      var bolha = esfera(0.55, cor, 0, 0.5, 0,
+        { transparent: true, opacity: 0.82, emissive: cor, emissiveIntensity: 0.25 });
+      bolha.scale.set(1.15, 0.9, 1.15);
+      corpo.add(bolha);
+      corpo.add(esfera(0.16, 0xffffff, -0.18, 0.72, 0.45));
+      corpo.add(esfera(0.16, 0xffffff, 0.18, 0.72, 0.45));
+      corpo.add(esfera(0.07, escuro, -0.18, 0.72, 0.58));
+      corpo.add(esfera(0.07, escuro, 0.18, 0.72, 0.58));
+    } else if (tipo === 'Besta' || tipo === 'Dragão' ||
+               tipo === 'Monstruosidade') {
+      var tronco = caixa(0.62, 0.58, 1.15, cor, 0, 0.78, 0);
+      corpo.add(tronco);
+      corpo.add(caixa(0.46, 0.42, 0.5, cor, 0, 1.02, 0.78));
+      corpo.add(caixa(0.3, 0.24, 0.34, escuro, 0, 0.9, 1.12));
+      [-0.22, 0.22].forEach(function (x) {
+        [-0.42, 0.42].forEach(function (z) {
+          corpo.add(cilindro(0.09, 0.11, 0.55, cor, x, 0.28, z));
+        });
+        corpo.add(cone(0.09, 0.3, escuro, x, 1.36, 0.68));
+        corpo.add(esfera(0.055, 0xffd23e, x * 0.8, 1.08, 1.02,
+          { emissive: 0xffaa00, emissiveIntensity: 1.4 }));
+      });
+      var cauda = cilindro(0.05, 0.1, 0.85, cor, 0, 0.85, -0.85);
+      cauda.rotation.x = 1.05;
+      corpo.add(cauda);
+      if (tipo === 'Dragão') asas(corpo, cor, e, animados);
+    } else if (tipo === 'Planta') {
+      corpo.add(cilindro(0.22, 0.38, 1.25, 0x5a3d22, 0, 0.62, 0, null, 9));
+      var copa = peca(new THREE.IcosahedronGeometry(0.72, 1), mat(cor), 0, 1.7, 0);
+      corpo.add(copa);
+      [-0.5, 0.5].forEach(function (x) {
+        var galho = cilindro(0.05, 0.09, 0.8, 0x5a3d22, x, 1.05, 0);
+        galho.rotation.z = x > 0 ? -0.9 : 0.9;
+        corpo.add(galho);
+      });
+      corpo.add(esfera(0.06, 0xffd23e, -0.16, 1.62, 0.62,
+        { emissive: 0xffaa00, emissiveIntensity: 1.4 }));
+      corpo.add(esfera(0.06, 0xffd23e, 0.16, 1.62, 0.62,
+        { emissive: 0xffaa00, emissiveIntensity: 1.4 }));
+    } else {
+      /* bípede genérico: humanoide, gigante, morto-vivo, corruptor,
+         celestial, fada, constructo, aberração */
+      [-0.17, 0.17].forEach(function (x) {
+        corpo.add(cilindro(0.11, 0.13, 0.72, escuro, x, 0.36, 0));
+        var braco = cilindro(0.085, 0.1, 0.72, cor, x * 2.1, 1.02, 0);
+        braco.rotation.z = x > 0 ? -0.28 : 0.28;
+        corpo.add(braco);
+      });
+      corpo.add(caixa(0.58, 0.72, 0.36, cor, 0, 1.08, 0));
+      corpo.add(esfera(0.27, tipo === 'Morto-vivo' ? 0xe8e4d4 : cor, 0, 1.72, 0));
+      corpo.add(esfera(0.05, 0xff3b30, -0.1, 1.76, 0.24,
+        { emissive: 0xff2015, emissiveIntensity: 1.8 }));
+      corpo.add(esfera(0.05, 0xff3b30, 0.1, 1.76, 0.24,
+        { emissive: 0xff2015, emissiveIntensity: 1.8 }));
+      if (tipo === 'Corruptor' || tipo === 'Aberração') {
+        [-0.16, 0.16].forEach(function (x) {
+          var chifre = cone(0.07, 0.42, escuro, x, 2.05, 0);
+          chifre.rotation.z = x > 0 ? -0.35 : 0.35;
+          corpo.add(chifre);
+        });
+      }
+      if (tipo === 'Celestial' || tipo === 'Fada' || tipo === 'Corruptor') {
+        asas(corpo, tipo === 'Corruptor' ? escuro : 0xf2e9d0, e, animados);
+      }
+      if (tipo === 'Aberração') {
+        [-0.35, 0, 0.35].forEach(function (x) {
+          var tent = cilindro(0.04, 0.07, 0.7, cor, x, 0.35, -0.3);
+          tent.rotation.x = 0.5;
+          corpo.add(tent);
+        });
+      }
+    }
+    corpo.scale.set(e, e, e);
+    if (morto) {
+      corpo.rotation.x = -Math.PI / 2.15;
+      corpo.position.y = 0.32 * e;
+      corpo.traverse(function (obj) {
+        if (obj.material && obj.material.color) {
+          obj.material = obj.material.clone();
+          obj.material.color.multiplyScalar(0.55);
+          obj.material.userData.descartavel = true;
+        }
+      });
+    }
+    g.add(corpo);
+    var anel = peca(new THREE.TorusGeometry(0.62 * e, 0.035, 8, 30),
+      mat(0xe0342f, { emissive: 0xb01010, emissiveIntensity: 0.9 }), 0, 0.04, 0);
+    anel.rotation.x = Math.PI / 2;
+    anel.castShadow = false;
+    g.add(anel);
+    g.add(placaMonstro(dados));
+    animados.push({ obj: corpo, tipo: 'monstro-respiro', fase: Math.random() * 6,
+      yBase: corpo.position.y, morto: morto });
+    return g;
+  }
+
   /* ================= props: guardar, mostrar, apagar ================= */
   function garantirGrupoProps() {
     if (!grupoProps && ganchos && ganchos.cena) {
@@ -782,10 +953,13 @@
       if (!def || !def.solido) return;
       if (registro.dados.cenario &&
           registro.dados.cenario !== cenarioAtual()) return;
+      var escala = registro.dados.tipo === 'monstro'
+        ? escalaMonstro(registro.dados) : 1;
       colisoresCache.push({
-        x: registro.dados.x, z: registro.dados.z, raio: def.raio,
+        x: registro.dados.x, z: registro.dados.z,
+        raio: def.raio * escala,
         yMin: registro.dados.y - 0.4,
-        yMax: registro.dados.y + def.altura
+        yMax: registro.dados.y + def.altura * escala
       });
     });
   }
@@ -811,7 +985,7 @@
 
   function normalizarProp(bruto) {
     if (!bruto || !definicaoProp(bruto.tipo)) return null;
-    return {
+    var dados = {
       id: String(bruto.id || ('p' + Date.now().toString(36) +
         Math.floor(Math.random() * 1e6).toString(36))),
       tipo: bruto.tipo,
@@ -825,6 +999,19 @@
          tirar, assumimos o cenário atual ao receber */
       cenario: bruto.cenario || cenarioAtual()
     };
+    if (bruto.tipo === 'monstro') {
+      var pvMax = Math.max(1, Math.min(9999,
+        Math.round(numeroSeguro(bruto.pvMax, 1))));
+      dados.nome = String(bruto.nome || 'Monstro').slice(0, 60);
+      dados.pvMax = pvMax;
+      dados.pv = Math.max(0, Math.min(pvMax,
+        Math.round(numeroSeguro(bruto.pv, pvMax))));
+      dados.tamanho = ESCALA_TAMANHO[bruto.tamanho] ? bruto.tamanho : 'Médio';
+      dados.tipoCriatura = COR_TIPO[bruto.tipoCriatura]
+        ? bruto.tipoCriatura : 'Monstruosidade';
+      dados.nd = String(bruto.nd || '').slice(0, 8);
+    }
+    return dados;
   }
 
   function adicionarProp(bruto) {
@@ -835,13 +1022,17 @@
       var d = existente.dados;
       if (d.tipo === dados.tipo && d.x === dados.x && d.y === dados.y &&
           d.z === dados.z && d.rot === dados.rot &&
-          d.texto === dados.texto && d.cenario === dados.cenario) {
+          d.texto === dados.texto && d.cenario === dados.cenario &&
+          d.nome === dados.nome && d.pv === dados.pv &&
+          d.pvMax === dados.pvMax) {
         return existente; // eco do servidor do que eu mesmo coloquei
       }
       removerPropLocal(dados.id);
     }
     var animados = [];
-    var grupo = CONSTRUTORES[dados.tipo](dados, animados, sementeDe(dados.id));
+    var grupo = dados.tipo === 'monstro'
+      ? construtorMonstro(dados, animados)
+      : CONSTRUTORES[dados.tipo](dados, animados, sementeDe(dados.id));
     grupo.position.set(dados.x, dados.y, dados.z);
     grupo.rotation.y = dados.rot;
     grupo.userData.propId = dados.id;
@@ -870,6 +1061,7 @@
   function colocarProp(dados) {
     var registro = adicionarProp(dados);
     if (!registro) return;
+    atualizarMonstrosNaCena();
     if (window.MULTI && window.MULTI.conectado()) {
       window.MULTI.colocarProp(registro.dados);
     }
@@ -877,6 +1069,7 @@
   function apagarProp(id) {
     if (!props[id]) return;
     removerPropLocal(id);
+    atualizarMonstrosNaCena();
     if (window.MULTI && window.MULTI.conectado()) {
       window.MULTI.apagarProp(id);
     }
@@ -908,6 +1101,11 @@
         } else if (item.tipo === 'brilho') {
           var s = 1 + Math.sin(tempo * 4 + item.fase) * 0.08;
           obj.scale.set(s, 1, 1);
+        } else if (item.tipo === 'monstro-respiro') {
+          if (!item.morto) {
+            obj.position.y = (item.yBase || 0) +
+              Math.sin(tempo * 2.4 + item.fase) * 0.035;
+          }
         } else if (item.tipo === 'luz') {
           var baseLuz = obj.userData.intensidadeBase || 10;
           obj.intensity = baseLuz * (1 +
@@ -1015,7 +1213,8 @@
      com o painel fechado. */
   function ferramentaAtiva() {
     return !!(tipoSelecionado && painelAbertoFlag &&
-      abaAtual === 'props' && podeMestre() && noMundo());
+      (abaAtual === 'props' || abaAtual === 'monstros') &&
+      podeMestre() && noMundo());
   }
   /* tira o anel de prévia da cena de verdade (não só esconde) */
   function descartarMarcador() {
@@ -1039,6 +1238,9 @@
     if (!ponto) { m.visible = false; return; }
     var def = definicaoProp(tipoSelecionado);
     var escala = def ? Math.max(0.5, def.raio / 0.55) : 1;
+    if (tipoSelecionado === 'monstro' && monstroArmado) {
+      escala = Math.max(0.5, (ESCALA_TAMANHO[monstroArmado.tamanho] || 1) * 1.1);
+    }
     m.scale.set(escala, 1, escala);
     m.position.set(ponto.x, ponto.y + 0.06, ponto.z);
     m.rotation.y = rotProximo;
@@ -1047,7 +1249,8 @@
 
   function selecionarTipo(tipo) {
     /* só arma com o painel aberto na aba Props; fora disso, desarma */
-    if (!painelAbertoFlag || abaAtual !== 'props' ||
+    if (!painelAbertoFlag ||
+        (abaAtual !== 'props' && abaAtual !== 'monstros') ||
         !podeMestre() || !noMundo()) {
       desarmarColocacao();
       return;
@@ -1065,6 +1268,9 @@
     }
     if (tipoSelecionado === 'apagar') {
       avisar('🗑️ Modo apagar: clica num prop para remover. Esc sai.');
+    } else if (tipoSelecionado === 'monstro' && monstroArmado) {
+      avisar('👹 ' + monstroArmado.nome +
+        ': clica/toca no chão para colocar · R gira · Esc sai.');
     } else if (tipoSelecionado) {
       var def = definicaoProp(tipoSelecionado);
       avisar(def.icone + ' ' + def.nome +
@@ -1134,6 +1340,15 @@
         rot: Math.round(rotProximo * 1000) / 1000,
         cenario: cenarioAtual()
       };
+      if (tipoSelecionado === 'monstro') {
+        if (!monstroArmado) return;
+        dados.nome = monstroArmado.nome;
+        dados.pv = monstroArmado.pv;
+        dados.pvMax = monstroArmado.pv;
+        dados.tamanho = monstroArmado.tamanho;
+        dados.tipoCriatura = monstroArmado.tipo;
+        dados.nd = monstroArmado.nd;
+      }
       if (tipoSelecionado === 'placa') {
         var campo = $('mestre-placa-texto');
         dados.texto = (campo && campo.value.trim()) || 'Cuidado!';
@@ -1167,7 +1382,7 @@
     if (!podeMestre() || !noMundo()) return;
     /* reabrir nunca rearma prop sozinho: se a aba não é Props (ou sobrou
        resíduo de antes), a ferramenta nasce desarmada */
-    if (abaAtual !== 'props') desarmarColocacao();
+    if (abaAtual !== 'props' && abaAtual !== 'monstros') desarmarColocacao();
     painelAbertoFlag = true;
     var painel = $('painel-mestre');
     if (painel) painel.classList.remove('escondido');
@@ -1189,7 +1404,7 @@
     if (painelAbertoFlag) fecharPainel(); else abrirPainel();
   }
   function mostrarAba(aba) {
-    if (aba !== 'props') desarmarColocacao(); // sair da aba Props cancela
+    if (aba !== 'props' && aba !== 'monstros') desarmarColocacao();
     abaAtual = aba;
     Array.prototype.forEach.call(
       document.querySelectorAll('#mestre-abas button'), function (b) {
@@ -1201,6 +1416,12 @@
           s.getAttribute('data-secao') !== aba);
       });
     if (aba === 'jogadores') atualizarListaJogadores();
+    if (aba === 'monstros') {
+      montarFiltrosMonstro();
+      atualizarListaMonstros();
+      atualizarFichaMonstro();
+      atualizarMonstrosNaCena();
+    }
     if (aba === 'encontro') {
       if (!niveisManuais) preencherNiveisDaSala();
       atualizarCalculadora();
@@ -1232,6 +1453,7 @@
     var paleta = $('mestre-paleta');
     if (!paleta || paleta.children.length) return;
     TIPOS_PROP.forEach(function (def) {
+      if (def.oculta) return;
       var botao = document.createElement('button');
       botao.type = 'button';
       botao.setAttribute('data-prop', def.tipo);
@@ -1402,6 +1624,180 @@
     });
   }
 
+
+  /* ---------- biblioteca de monstros ---------- */
+  function modAttr(v) {
+    var m = Math.floor(((Number(v) || 10) - 10) / 2);
+    return (m >= 0 ? '+' : '') + m;
+  }
+  function montarFiltrosMonstro() {
+    var selNd = $('mestre-monstro-nd');
+    var selTipo = $('mestre-monstro-tipo');
+    if (!selNd || selNd.children.length > 1 || !window.MONSTROS) return;
+    XP_POR_ND.forEach(function (item) {
+      var o = document.createElement('option');
+      o.value = item.nd;
+      o.textContent = 'ND ' + item.nd;
+      selNd.appendChild(o);
+    });
+    var tipos = {};
+    window.MONSTROS.lista.forEach(function (m) { tipos[m.tipo] = true; });
+    Object.keys(tipos).sort().forEach(function (t) {
+      var o = document.createElement('option');
+      o.value = t;
+      o.textContent = t;
+      selTipo.appendChild(o);
+    });
+  }
+  function atualizarListaMonstros() {
+    var lista = $('mestre-monstro-lista');
+    if (!lista || !window.MONSTROS) return;
+    var busca = $('mestre-monstro-busca');
+    var selNd = $('mestre-monstro-nd');
+    var selTipo = $('mestre-monstro-tipo');
+    var achados = window.MONSTROS.buscar(
+      busca ? busca.value : '', selNd ? selNd.value : '',
+      selTipo ? selTipo.value : '');
+    lista.innerHTML = '';
+    var cabeca = document.createElement('li');
+    cabeca.className = 'mestre-monstro-conta';
+    cabeca.textContent = achados.length + ' monstro(s)' +
+      (achados.length > 60 ? ' — mostrando 60, refina a busca' : '');
+    lista.appendChild(cabeca);
+    achados.slice(0, 60).forEach(function (m) {
+      var item = document.createElement('li');
+      var botao = document.createElement('button');
+      botao.type = 'button';
+      botao.className = 'mestre-monstro-item' +
+        (monstroFicha && monstroFicha.nome === m.nome ? ' selecionado' : '');
+      botao.textContent = m.nome + ' · ND ' + m.nd + ' · ' + m.tipo +
+        ' ' + m.tamanho + ' · PV ' + m.pv;
+      botao.addEventListener('click', function () {
+        monstroFicha = m;
+        atualizarListaMonstros();
+        atualizarFichaMonstro();
+        botao.blur();
+      });
+      item.appendChild(botao);
+      lista.appendChild(item);
+    });
+  }
+  function atualizarFichaMonstro() {
+    var caixa = $('mestre-monstro-ficha');
+    if (!caixa) return;
+    caixa.innerHTML = '';
+    var m = monstroFicha;
+    if (!m) {
+      caixa.textContent = 'Escolhe um monstro na lista pra ver a ficha.';
+      caixa.className = 'mestre-nota';
+      return;
+    }
+    caixa.className = 'mestre-ficha-monstro';
+    function linha(texto, classe) {
+      var div = document.createElement('div');
+      if (classe) div.className = classe;
+      div.textContent = texto;
+      caixa.appendChild(div);
+    }
+    linha(m.nome + ' — ND ' + m.nd + ' (' + formatarNumero(xpDoNd(m.nd)) +
+      ' XP)', 'mestre-ficha-titulo');
+    linha(m.tipo + ' ' + m.tamanho + ' · CA ' + m.ca + ' · PV ' + m.pv +
+      ' · ' + (m.deslocamento || ''));
+    linha(['FOR','DES','CON','INT','SAB','CAR'].map(function (a) {
+      return a + ' ' + m.attrs[a] + ' (' + modAttr(m.attrs[a]) + ')';
+    }).join(' · '));
+    if (m.defesas) linha(m.defesas);
+    if (m.sentidos) linha('Sentidos: ' + m.sentidos);
+    if (m.idiomas) linha('Idiomas: ' + m.idiomas);
+    m.acoes.forEach(function (a) {
+      linha('⚔ ' + a.nome + ' ' + a.bonus + ' · ' + a.danoMedio + ' (' +
+        a.dados + ') ' + a.tipoDano);
+    });
+    var botoes = document.createElement('div');
+    botoes.className = 'mestre-linha-botoes';
+    var colocar = document.createElement('button');
+    colocar.type = 'button';
+    colocar.textContent = '👹 Colocar na cena';
+    colocar.addEventListener('click', function () {
+      monstroArmado = m;
+      tipoSelecionado = null; // selecionarTipo alterna: força armar
+      selecionarTipo('monstro');
+      colocar.blur();
+    });
+    botoes.appendChild(colocar);
+    var encontro = document.createElement('button');
+    encontro.type = 'button';
+    encontro.textContent = '🐉 + Encontro';
+    encontro.addEventListener('click', function () {
+      monstrosEncontro.push({ nd: m.nd, quantidade: 1, nome: m.nome });
+      montarLinhasMonstros();
+      atualizarCalculadora();
+      avisar('🐉 ' + m.nome + ' (ND ' + m.nd + ') entrou na calculadora.');
+      encontro.blur();
+    });
+    botoes.appendChild(encontro);
+    caixa.appendChild(botoes);
+  }
+  function monstrosNaCena() {
+    return Object.keys(props).map(function (id) { return props[id]; })
+      .filter(function (r) { return r.dados.tipo === 'monstro'; });
+  }
+  function atualizarMonstrosNaCena() {
+    var lista = $('mestre-monstro-cena');
+    if (!lista) return;
+    lista.innerHTML = '';
+    var naCena = monstrosNaCena();
+    if (!naCena.length) {
+      var vazio = document.createElement('li');
+      vazio.className = 'mestre-nota';
+      vazio.textContent = 'Nenhum monstro na cena.';
+      lista.appendChild(vazio);
+      return;
+    }
+    naCena.forEach(function (registro) {
+      var d = registro.dados;
+      var item = document.createElement('li');
+      item.className = 'mestre-jogador';
+      var cabeca = document.createElement('div');
+      cabeca.className = 'mestre-jogador-cabeca';
+      cabeca.textContent = (d.pv <= 0 ? '💀 ' : '👹 ') + d.nome +
+        ' · ND ' + (d.nd || '?') + ' · ❤️ ' + d.pv + '/' + d.pvMax +
+        (d.cenario && d.cenario !== cenarioAtual()
+          ? ' · (' + d.cenario + ')' : '');
+      item.appendChild(cabeca);
+      var botoes = document.createElement('div');
+      botoes.className = 'mestre-jogador-botoes';
+      [['dano', '💥 Dano'], ['cura', '✨ Cura'],
+       ['cheio', '💚 PV cheio'], ['remover', '🗑️ Remover']]
+        .forEach(function (par) {
+          var botao = document.createElement('button');
+          botao.type = 'button';
+          botao.textContent = par[1];
+          botao.addEventListener('click', function () {
+            if (par[0] === 'remover') {
+              apagarProp(d.id);
+            } else {
+              var campo = $('mestre-monstro-valor');
+              var valor = Math.max(0, Math.min(9999,
+                Math.round(Math.abs(Number(campo && campo.value) || 0))));
+              var novo = Object.assign({}, d);
+              if (par[0] === 'dano') novo.pv = Math.max(0, d.pv - valor);
+              if (par[0] === 'cura') novo.pv = Math.min(d.pvMax, d.pv + valor);
+              if (par[0] === 'cheio') novo.pv = d.pvMax;
+              colocarProp(novo); // mesmo id substitui e sincroniza
+              avisar('👹 ' + d.nome + ': PV ' + novo.pv + '/' + d.pvMax +
+                (novo.pv <= 0 ? ' — caiu! 💀' : ''));
+            }
+            atualizarMonstrosNaCena();
+            botao.blur();
+          });
+          botoes.appendChild(botao);
+        });
+      item.appendChild(botoes);
+      lista.appendChild(item);
+    });
+  }
+
   /* ---------- calculadora de encontro ---------- */
   function niveisDaSala() {
     var jogadores = jogadoresDaSala().filter(function (j) {
@@ -1434,7 +1830,7 @@
       var linha = document.createElement('div');
       linha.className = 'mestre-monstro-linha';
       var rotulo = document.createElement('span');
-      rotulo.textContent = 'ND';
+      rotulo.textContent = monstro.nome ? monstro.nome + ' · ND' : 'ND';
       linha.appendChild(rotulo);
       var seletor = document.createElement('select');
       seletor.setAttribute('aria-label', 'Nível de desafio do monstro');
@@ -1686,6 +2082,14 @@
         revelar.blur();
       });
     }
+    var buscaMonstro = $('mestre-monstro-busca');
+    if (buscaMonstro) {
+      buscaMonstro.addEventListener('input', atualizarListaMonstros);
+    }
+    ['mestre-monstro-nd', 'mestre-monstro-tipo'].forEach(function (id) {
+      var sel = $(id);
+      if (sel) sel.addEventListener('change', atualizarListaMonstros);
+    });
     mostrarAba(abaAtual);
   }
 
@@ -1711,7 +2115,7 @@
       /* ferramenta só vive com painel aberto na aba Props (entrar no
          espectador com painel fechado, perder o cargo etc. desarma;
          sair do espectador desarma no núcleo, js/app.js) */
-      if (!painelAbertoFlag || abaAtual !== 'props') desarmarColocacao();
+      if (!painelAbertoFlag || (abaAtual !== 'props' && abaAtual !== 'monstros')) desarmarColocacao();
       if (!podeMestre()) {
         fecharPainel();
         desarmarColocacao();
@@ -1722,7 +2126,7 @@
       }
     },
     aoEntrarMundo: function () {
-      if (!painelAbertoFlag || abaAtual !== 'props') desarmarColocacao();
+      if (!painelAbertoFlag || (abaAtual !== 'props' && abaAtual !== 'monstros')) desarmarColocacao();
       if (painelAbertoFlag) atualizarListaJogadores();
     },
     aoVoltarMenu: function () {
@@ -1734,10 +2138,20 @@
       limparPropsLocal();
       (lista || []).forEach(adicionarProp);
       atualizarVisibilidadeProps();
+      atualizarMonstrosNaCena();
     },
-    propColocado: function (prop) { adicionarProp(prop); },
-    propApagado: function (id) { removerPropLocal(id); },
-    propsLimpos: function () { limparPropsLocal(); },
+    propColocado: function (prop) {
+      adicionarProp(prop);
+      atualizarMonstrosNaCena();
+    },
+    propApagado: function (id) {
+      removerPropLocal(id);
+      atualizarMonstrosNaCena();
+    },
+    propsLimpos: function () {
+      limparPropsLocal();
+      atualizarMonstrosNaCena();
+    },
     receberAcao: function (msg) {
       if (!msg) return;
       /* teleportar-todos é pros jogadores: o mestre (a câmera) fica */

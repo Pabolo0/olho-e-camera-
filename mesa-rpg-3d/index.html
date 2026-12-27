@@ -148,6 +148,7 @@
     <button type="button" data-aba="cenario">🗺️ Cenário</button>
     <button type="button" data-aba="props" class="ativo">🧰 Props</button>
     <button type="button" data-aba="jogadores">⚔ Jogadores</button>
+    <button type="button" data-aba="monstros">👹 Monstros</button>
     <button type="button" data-aba="encontro">🐉 Encontro</button>
     <button type="button" data-aba="dado">🤫 Dado</button>
   </nav>
@@ -186,6 +187,25 @@
     <ul id="mestre-jogadores"></ul>
     <button type="button" id="mestre-teleportar-todos" class="mestre-botao-largo">🌀 Teleportar todos pra perto da câmera</button>
     <p class="mestre-nota">“Trazer” teleporta um jogador pra perto da sua câmera. Dano/cura/XP o jogador aplica na ficha dele e sincroniza.</p>
+  </section>
+
+  <section class="mestre-secao escondido" data-secao="monstros">
+    <p class="mestre-nota">Biblioteca do Manual dos Monstros. Escolhe, clica em <strong>Colocar na cena</strong> e toca no chão. PV/dano sincroniza pra mesa toda.</p>
+    <div class="mestre-linha-valor">
+      <input id="mestre-monstro-busca" type="text" placeholder="Buscar monstro…" autocomplete="off" aria-label="Buscar monstro pelo nome">
+    </div>
+    <div class="mestre-linha-botoes">
+      <select id="mestre-monstro-nd" aria-label="Filtrar por nível de desafio"><option value="">ND: todos</option></select>
+      <select id="mestre-monstro-tipo" aria-label="Filtrar por tipo"><option value="">Tipo: todos</option></select>
+    </div>
+    <ul id="mestre-monstro-lista"></ul>
+    <div id="mestre-monstro-ficha"></div>
+    <div class="mestre-linha-valor">
+      <label for="mestre-monstro-valor">Valor (dano/cura)</label>
+      <input id="mestre-monstro-valor" type="number" min="0" max="9999" step="1" value="10">
+    </div>
+    <p class="mestre-nota">Na cena agora:</p>
+    <ul id="mestre-monstro-cena"></ul>
   </section>
 
   <section class="mestre-secao escondido" data-secao="encontro">
@@ -567,6 +587,7 @@
 <script src="js/criacao.js"></script>
 <script src="js/npcs.js"></script>
 <script src="js/multiplayer.js"></script>
+<script src="js/monstros-dados.js"></script>
 <script src="js/mestre.js"></script>
 <script src="js/app.js"></script>
 </body>
