@@ -226,7 +226,10 @@
       atributosBase: {},
       bonusEscolha: {},
       periciasClasse: [],
-      periciasExtras: []
+      periciasExtras: [],
+      incrementos: [],
+      magiasConhecidas: [],
+      magiasPreparadas: []
     };
     atributos().forEach(function (a) { rascunho.atributosBase[a] = null; });
     aplicarPadroesDaRaca(true);
@@ -272,6 +275,9 @@
           ? d0.XP_NIVEIS[personagem.nivel - 1] : 0;
       }
       if (personagem.subclasse === undefined) personagem.subclasse = null;
+      if (!Array.isArray(personagem.incrementos)) personagem.incrementos = [];
+      if (!Array.isArray(personagem.magiasConhecidas)) personagem.magiasConhecidas = [];
+      if (!Array.isArray(personagem.magiasPreparadas)) personagem.magiasPreparadas = [];
     }
     var d = DND();
     if (!personagem || !d || typeof d.corrigirAparencia !== 'function') {
@@ -865,7 +871,8 @@
     var area = $('subclasse-area');
     area.innerHTML = '';
     var sub = infoSubclasse(rascunho.classe);
-    if (!sub) { rascunho.subclasse = null; atualizarLegendaPrevia(); return; }
+    if (!sub) { rascunho.subclasse = null; }
+    if (sub) {
     var titulo = document.createElement('div');
     titulo.className = 'campo-rotulo';
     titulo.textContent = sub.rotulo || 'Subclasse';
@@ -892,7 +899,7 @@
         chip.type = 'button';
         chip.className = 'chip-opcao' +
           (rascunho.subclasse === opcao.chave ? ' selecionado' : '');
-        chip.textContent = opcao.nome;
+        chip.textContent = opcao.nome + (opcao.fonte === 'Xanathar' ? ' ✦' : '');
         chip.addEventListener('click', function () {
           rascunho.subclasse = opcao.chave;
           renderizarNivelSubclasse();
@@ -902,7 +909,175 @@
       });
       area.appendChild(linha);
     }
+    }
+    var areaInc = $('incremento-area');
+    if (areaInc) {
+      areaInc.innerHTML = editorIncrementosHtml(rascunho);
+      ligarEditorIncrementos(areaInc, rascunho, renderizarNivelSubclasse);
+    }
+    var areaMag = $('magias-area');
+    if (areaMag) {
+      areaMag.innerHTML = editorMagiasHtml(rascunho);
+      ligarEditorMagias(areaMag, rascunho, renderizarNivelSubclasse);
+    }
     atualizarLegendaPrevia();
+  }
+
+
+  /* ----- incrementos de atributo / talentos e magias (Xanathar) ----- */
+  function editorIncrementosHtml(personagem) {
+    var d = DND();
+    if (!d || !d.niveisIncremento) return '';
+    var marcos = d.niveisIncremento(personagem.classe)
+      .filter(function (m) { return m <= (personagem.nivel || 1); });
+    if (!marcos.length) return '';
+    var talentos = d.talentosPara(personagem.raca, personagem.subraca);
+    var html = '<div class="campo-rotulo">Incrementos de atributo / talentos</div>' +
+      '<p class="texto-apoio">Em cada marco: +2 num atributo, +1 em dois, ' +
+      'ou um talento (✦ = Xanathar). Teto 20.</p>';
+    marcos.forEach(function (marco) {
+      var atual = (personagem.incrementos || []).filter(function (i) {
+        return i.nivel === marco;
+      })[0] || null;
+      var valorAtual = '';
+      if (atual && atual.tipo === 'talento') valorAtual = 'talento:' + atual.talento;
+      else if (atual && atual.bonus) {
+        var partes = atributos().filter(function (a) { return atual.bonus[a]; })
+          .map(function (a) { return a + '+' + atual.bonus[a]; });
+        valorAtual = 'atr:' + partes.join(',');
+      }
+      html += '<div class="linha-incremento"><span class="rotulo-controle">Nv ' +
+        marco + '</span><select class="seletor-incremento" data-marco="' + marco +
+        '" aria-label="Incremento do nível ' + marco + '">';
+      html += '<option value="">— escolher depois —</option>';
+      atributos().forEach(function (a) {
+        var v = 'atr:' + a + '+2';
+        html += '<option value="' + v + '"' +
+          (valorAtual === v ? ' selected' : '') + '>+2 em ' + nomeAtributo(a) + '</option>';
+      });
+      for (var i = 0; i < atributos().length; i++) {
+        for (var j = i + 1; j < atributos().length; j++) {
+          var v2 = 'atr:' + atributos()[i] + '+1,' + atributos()[j] + '+1';
+          html += '<option value="' + v2 + '"' +
+            (valorAtual === v2 ? ' selected' : '') + '>+1 ' + atributos()[i] +
+            ' e +1 ' + atributos()[j] + '</option>';
+        }
+      }
+      talentos.forEach(function (t) {
+        var v3 = 'talento:' + t.chave;
+        html += '<option value="' + escaparHtml(v3) + '"' +
+          (valorAtual === v3 ? ' selected' : '') + '>Talento: ' +
+          escaparHtml(t.nome) + (t.fonte === 'Xanathar' ? ' ✦' : '') +
+          (t.bonus && t.bonus.length ? ' (+1 ' + t.bonus.join('/') + ')' : '') +
+          '</option>';
+      });
+      html += '</select>';
+      if (atual && atual.tipo === 'talento') {
+        var talento = d.talentoDe(atual.talento);
+        if (talento && talento.bonus && talento.bonus.length) {
+          html += '<select class="seletor-bonus-talento" data-marco="' + marco +
+            '" aria-label="Atributo do talento do nível ' + marco + '">' +
+            talento.bonus.map(function (a) {
+              return '<option value="' + a + '"' +
+                (atual.bonusAtributo === a ? ' selected' : '') +
+                '>+1 ' + a + '</option>';
+            }).join('') + '</select>';
+        }
+        if (talento && talento.beneficio) {
+          html += '<span class="texto-apoio">' + escaparHtml(talento.beneficio) + '</span>';
+        }
+      }
+      html += '</div>';
+    });
+    return html;
+  }
+  function aplicarEscolhaIncremento(personagem, marco, valor, bonusAtributo) {
+    personagem.incrementos = (personagem.incrementos || [])
+      .filter(function (i) { return i.nivel !== marco; });
+    if (!valor) return;
+    if (valor.indexOf('talento:') === 0) {
+      var d = DND();
+      var chave = valor.slice(8);
+      var talento = d && d.talentoDe(chave);
+      personagem.incrementos.push({ nivel: marco, tipo: 'talento', talento: chave,
+        bonusAtributo: bonusAtributo ||
+          (talento && talento.bonus && talento.bonus[0]) || null });
+    } else if (valor.indexOf('atr:') === 0) {
+      var bonus = {};
+      valor.slice(4).split(',').forEach(function (parte) {
+        var m = parte.match(/^([A-Z]+)\+(\d)$/);
+        if (m) bonus[m[1]] = Number(m[2]);
+      });
+      personagem.incrementos.push({ nivel: marco, tipo: 'atributo', bonus: bonus });
+    }
+    personagem.incrementos.sort(function (a, b) { return a.nivel - b.nivel; });
+  }
+  function ligarEditorIncrementos(raiz, personagem, aoMudar) {
+    Array.prototype.forEach.call(raiz.querySelectorAll('.seletor-incremento'),
+      function (seletor) {
+        seletor.addEventListener('change', function () {
+          aplicarEscolhaIncremento(personagem,
+            Number(seletor.getAttribute('data-marco')), seletor.value, null);
+          aoMudar();
+        });
+      });
+    Array.prototype.forEach.call(raiz.querySelectorAll('.seletor-bonus-talento'),
+      function (seletor) {
+        seletor.addEventListener('change', function () {
+          var marco = Number(seletor.getAttribute('data-marco'));
+          (personagem.incrementos || []).forEach(function (i) {
+            if (i.nivel === marco && i.tipo === 'talento') {
+              i.bonusAtributo = seletor.value;
+            }
+          });
+          aoMudar();
+        });
+      });
+  }
+  function editorMagiasHtml(personagem) {
+    var d = DND();
+    var lista = d && d.MAGIAS_XANATHAR && d.MAGIAS_XANATHAR[personagem.classe];
+    if (!lista) return '';
+    var conhecidas = personagem.magiasConhecidas || [];
+    var preparadas = personagem.magiasPreparadas || [];
+    var html = '<div class="campo-rotulo">Magias do Xanathar</div>' +
+      '<p class="texto-apoio">Clique: conhecida → preparada → tirar. ' +
+      'Espaços de magia ficam na ficha.</p>';
+    Object.keys(lista).sort(function (a, b) { return a - b; }).forEach(function (circulo) {
+      html += '<div class="linha-magias"><span class="rotulo-controle">' +
+        (Number(circulo) === 0 ? 'Truques' : circulo + 'º círculo') + '</span>' +
+        lista[circulo].map(function (nome) {
+          var estado = preparadas.indexOf(nome) >= 0 ? ' preparada'
+            : (conhecidas.indexOf(nome) >= 0 ? ' conhecida' : '');
+          var marca = preparadas.indexOf(nome) >= 0 ? '★ '
+            : (conhecidas.indexOf(nome) >= 0 ? '✦ ' : '');
+          return '<button type="button" class="chip-opcao chip-magia' + estado +
+            '" data-magia="' + escaparHtml(nome) + '">' + marca +
+            escaparHtml(nome) + '</button>';
+        }).join('') + '</div>';
+    });
+    return html;
+  }
+  function ligarEditorMagias(raiz, personagem, aoMudar) {
+    Array.prototype.forEach.call(raiz.querySelectorAll('[data-magia]'),
+      function (chip) {
+        chip.addEventListener('click', function () {
+          var nome = chip.getAttribute('data-magia');
+          personagem.magiasConhecidas = personagem.magiasConhecidas || [];
+          personagem.magiasPreparadas = personagem.magiasPreparadas || [];
+          var ci = personagem.magiasConhecidas.indexOf(nome);
+          var pi = personagem.magiasPreparadas.indexOf(nome);
+          if (pi >= 0) {
+            personagem.magiasPreparadas.splice(pi, 1);
+            if (ci >= 0) personagem.magiasConhecidas.splice(ci, 1);
+          } else if (ci >= 0) {
+            personagem.magiasPreparadas.push(nome);
+          } else {
+            personagem.magiasConhecidas.push(nome);
+          }
+          aoMudar();
+        });
+      });
   }
 
   function todasPericias() {
@@ -1328,7 +1503,10 @@
       atributosBase: JSON.parse(JSON.stringify(rascunho.atributosBase)),
       bonusEscolha: JSON.parse(JSON.stringify(rascunho.bonusEscolha || {})),
       periciasClasse: rascunho.periciasClasse.slice(),
-      periciasExtras: rascunho.periciasExtras.slice()
+      periciasExtras: rascunho.periciasExtras.slice(),
+      incrementos: JSON.parse(JSON.stringify(rascunho.incrementos || [])),
+      magiasConhecidas: (rascunho.magiasConhecidas || []).slice(),
+      magiasPreparadas: (rascunho.magiasPreparadas || []).slice()
     };
   }
 
@@ -1500,6 +1678,52 @@
           partesMagia.map(function (t) { return '<span>✨ ' + t + '</span>'; }).join('') +
           '</div></div>';
       }
+    }
+    if (completa && ficha.caracteristicasSubclasse &&
+        ficha.caracteristicasSubclasse.length) {
+      html += '<div class="secao-ficha"><div class="secao-ficha-titulo">' +
+        'Características de ' + escaparHtml(ficha.nomeSubclasse || 'subclasse') +
+        ' ✦</div><ul class="lista-simples lista-caracteristicas">' +
+        ficha.caracteristicasSubclasse.map(function (c) {
+          return '<li><span class="nivel-caracteristica">Nv ' + c.nivel +
+            '</span> <b>' + escaparHtml(c.nome) + '</b> — ' +
+            escaparHtml(c.beneficio || '') + '</li>';
+        }).join('') + '</ul></div>';
+    }
+    if (completa && ficha.talentos && ficha.talentos.length) {
+      html += '<div class="secao-ficha"><div class="secao-ficha-titulo">Talentos</div>' +
+        '<ul class="lista-simples">' + ficha.talentos.map(function (t) {
+          return '<li><span class="nivel-caracteristica">Nv ' + t.nivel +
+            '</span> <b>' + escaparHtml(t.nome) + '</b>' +
+            (t.bonusAtributo ? ' (+1 ' + escaparHtml(t.bonusAtributo) + ')' : '') +
+            (t.beneficio ? ' — ' + escaparHtml(t.beneficio) : '') + '</li>';
+        }).join('') + '</ul></div>';
+    }
+    if (completa && ficha.marcosPendentes && ficha.marcosPendentes.length) {
+      html += '<div class="secao-ficha"><div class="secao-ficha-titulo">' +
+        'Incremento pendente</div><div class="linha-detalhes-ficha"><span>⭐ ' +
+        'Escolha em Ajustar na mesa: nível ' +
+        ficha.marcosPendentes.join(', ') + '</span></div></div>';
+    }
+    if (ficha.magiasConhecidas && ficha.magiasConhecidas.length) {
+      var preparadasNomes = (ficha.magiasPreparadas || []).map(function (m) {
+        return m.nome;
+      });
+      html += '<div class="secao-ficha"><div class="secao-ficha-titulo">' +
+        'Magias conhecidas ✦ (★ = preparada)</div>' +
+        '<div class="linha-detalhes-ficha">' +
+        ficha.magiasConhecidas.map(function (m) {
+          return '<span>' + (preparadasNomes.indexOf(m.nome) >= 0 ? '★ ' : '✦ ') +
+            escaparHtml(m.nome) + ' <b>' +
+            (m.circulo === 0 ? 'truque' : m.circulo + 'º') + '</b></span>';
+        }).join('') + '</div></div>';
+    }
+    if (completa && d && d.REGRAS_XANATHAR) {
+      html += '<div class="secao-ficha"><div class="secao-ficha-titulo">' +
+        'Regras da mesa (Xanathar)</div><ul class="lista-simples">' +
+        d.REGRAS_XANATHAR.map(function (r) {
+          return '<li>' + escaparHtml(r) + '</li>';
+        }).join('') + '</ul></div>';
     }
     if (completa && ficha.caracteristicas && ficha.caracteristicas.length) {
       html += '<div class="secao-ficha"><div class="secao-ficha-titulo">' +
@@ -1878,9 +2102,12 @@
           return '<button type="button" class="botao-subclasse-ficha' +
             (personagem.subclasse === opcao.chave ? ' selecionado' : '') +
             '" data-acao="subclasse" data-subclasse="' +
-            escaparHtml(opcao.chave) + '">' + escaparHtml(opcao.nome) + '</button>';
+            escaparHtml(opcao.chave) + '">' + escaparHtml(opcao.nome) +
+            (opcao.fonte === 'Xanathar' ? ' ✦' : '') + '</button>';
         }).join('') + '</div>';
     }
+    html += editorIncrementosHtml(personagem);
+    html += editorMagiasHtml(personagem);
     html += '</div>';
     return html;
   }
@@ -1923,6 +2150,10 @@
         });
       }
     );
+    ligarEditorIncrementos($('ficha-conteudo'), estadoMundo.personagem,
+      atualizarPersonagemNoMundo);
+    ligarEditorMagias($('ficha-conteudo'), estadoMundo.personagem,
+      atualizarPersonagemNoMundo);
   }
   function fecharFicha() {
     $('painel-ficha').classList.add('escondido');

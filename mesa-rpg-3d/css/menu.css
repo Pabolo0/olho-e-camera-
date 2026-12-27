@@ -1213,3 +1213,13 @@ body.qualidade-baixa .tela-overlay {
   color: #e8c98f; font-weight: 700; font-size: 12px;
 }
 @media (max-width: 640px) { .lista-caracteristicas { columns: 1; } }
+
+/* incrementos/talentos e magias (Xanathar) */
+.linha-incremento, .linha-magias { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+.seletor-incremento, .seletor-bonus-talento {
+  background: rgba(20, 10, 14, 0.85); color: #f3e5cf;
+  border: 1px solid rgba(201, 162, 75, 0.55); border-radius: 10px;
+  padding: 8px 10px; font: inherit; max-width: 100%;
+}
+.chip-magia.conhecida { border-color: rgba(201, 162, 75, 0.9); color: #ffe9b8; }
+.chip-magia.preparada { background: rgba(152, 20, 21, 0.75); color: #fff3d6; border-color: #e8c98f; }

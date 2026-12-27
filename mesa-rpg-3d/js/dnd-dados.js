@@ -797,17 +797,275 @@
     }
   };
 
+
+  /* subclasses do Guia de Xanathar (só nomes; fonte marcada) */
+  var SUBCLASSES_XANATHAR = {
+    'barbaro': [
+      { chave: 'guardiao-ancestral', nome: 'Caminho do Guardião Ancestral' },
+      { chave: 'arauto-da-tempestade', nome: 'Caminho do Arauto da Tempestade' },
+      { chave: 'fanatico', nome: 'Caminho do Fanático' }
+    ],
+    'bardo': [
+      { chave: 'glamour', nome: 'Colégio do Glamour' },
+      { chave: 'espadas', nome: 'Colégio das Espadas' },
+      { chave: 'sussurros', nome: 'Colégio dos Sussurros' }
+    ],
+    'bruxo': [
+      { chave: 'celestial', nome: 'O Celestial' },
+      { chave: 'lamina-maldita', nome: 'O Lâmina Maldita' }
+    ],
+    'clerigo': [
+      { chave: 'forja', nome: 'Domínio da Forja' },
+      { chave: 'sepultura', nome: 'Domínio da Sepultura' }
+    ],
+    'druida': [
+      { chave: 'sonhos', nome: 'Círculo dos Sonhos' },
+      { chave: 'pastor', nome: 'Círculo do Pastor' }
+    ],
+    'feiticeiro': [
+      { chave: 'alma-favorecida', nome: 'Alma Favorecida' },
+      { chave: 'adepto-das-sombras', nome: 'Adepto das Sombras' },
+      { chave: 'tempestade', nome: 'Feiticeiro da Tempestade' }
+    ],
+    'guerreiro': [
+      { chave: 'arqueiro-arcano', nome: 'Arqueiro Arcano' },
+      { chave: 'cavaleiro', nome: 'Cavaleiro' },
+      { chave: 'samurai', nome: 'Samurai' }
+    ],
+    'ladino': [
+      { chave: 'inquiridor', nome: 'Inquiridor' },
+      { chave: 'mentor', nome: 'Mentor' },
+      { chave: 'batedor', nome: 'Batedor' },
+      { chave: 'espadachim', nome: 'Espadachim' }
+    ],
+    'mago': [
+      { chave: 'mago-de-guerra', nome: 'Mago de Guerra' }
+    ],
+    'monge': [
+      { chave: 'mestre-bebado', nome: 'Estilo do Mestre Bêbado' },
+      { chave: 'kensei', nome: 'Estilo do Kensei' },
+      { chave: 'alma-solar', nome: 'Estilo da Alma Solar' }
+    ],
+    'paladino': [
+      { chave: 'conquista', nome: 'Juramento da Conquista' },
+      { chave: 'redencao', nome: 'Juramento da Redenção' }
+    ],
+    'patrulheiro': [
+      { chave: 'perseguidor-obscuro', nome: 'Perseguidor Obscuro' },
+      { chave: 'andarilho-do-horizonte', nome: 'Andarilho do Horizonte' },
+      { chave: 'exterminador-de-monstros', nome: 'Exterminador de Monstros' }
+    ]
+  };
+  Object.keys(SUBCLASSES_XANATHAR).forEach(function (classe) {
+    var grupo = DND.SUBCLASSES[classe];
+    if (!grupo) return;
+    SUBCLASSES_XANATHAR[classe].forEach(function (opcao) {
+      grupo.opcoes.push({ chave: opcao.chave, nome: opcao.nome, fonte: 'Xanathar' });
+    });
+  });
+
+  /* talentos raciais do Xanathar: pré-requisito por raça/sub-raça e
+     opções de +1 em atributo (vazio = sem bônus de atributo) */
+  DND.TALENTOS_RACIAIS = [
+    { chave: 'agachamento-agil', beneficio: 'deslocamento +1,5 m, proficiência em Acrobacia ou Atletismo e vantagem para escapar de agarrão', nome: 'Agachamento Ágil', racas: ['anao', 'gnomo', 'halfling'], bonus: ['FOR', 'DES'] },
+    { chave: 'alta-magia-drow', beneficio: 'detectar magia à vontade; levitação e dissipar magia 1x/dia cada', nome: 'Alta Magia Drow', racas: ['elfo'], subracas: ['drow'], bonus: [] },
+    { chave: 'boa-sorte', beneficio: 'reação: aliado a até 9 m que rolou 1 rerrola', nome: 'Boa Sorte', racas: ['halfling'], bonus: [] },
+    { chave: 'chamas-de-phlegethos', beneficio: 'rerrola 1 em dano de fogo de magia; chamas ao redor ao conjurar fogo', nome: 'Chamas de Phlegethos', racas: ['tiefling'], bonus: ['INT', 'CAR'] },
+    { chave: 'constituicao-infernal', beneficio: 'resistência a frio e veneno; vantagem contra envenenamento', nome: 'Constituição Infernal', racas: ['tiefling'], bonus: ['CON'] },
+    { chave: 'couro-de-dragao', beneficio: 'CA 13 + DES sem armadura; garras 1d4 + FOR cortante', nome: 'Couro de Dragão', racas: ['draconato'], bonus: ['FOR', 'CON', 'CAR'] },
+    { chave: 'desvanecer', beneficio: 'reação ao sofrer dano: invisível até o fim do próximo turno (1x por descanso)', nome: 'Desvanecer', racas: ['gnomo'], bonus: ['DES', 'INT'] },
+    { chave: 'fortitude-ana', beneficio: 'ao Esquivar, gasta Dado de Vida para se curar', nome: 'Fortitude Anã', racas: ['anao'], bonus: ['CON'] },
+    { chave: 'furia-orc', beneficio: '1x por descanso, dado de dano extra da arma; reação de ataque após Resistência Implacável', nome: 'Fúria Orc', racas: ['meio-orc'], bonus: ['FOR', 'CON'] },
+    { chave: 'magia-elfo-floresta', beneficio: '1 truque de druida; passos longos e passos sem pegadas 1x/dia cada', nome: 'Magia do Elfo da Floresta', racas: ['elfo'], subracas: ['floresta'], bonus: [] },
+    { chave: 'precisao-elfica', beneficio: 'com vantagem em ataque de DES/INT/SAB/CAR, rerrola um dos dados', nome: 'Precisão Élfica', racas: ['elfo', 'meio-elfo'], bonus: ['DES', 'INT', 'SAB', 'CAR'] },
+    { chave: 'prodigio', beneficio: '1 perícia, 1 ferramenta, 1 idioma e especialização em 1 perícia', nome: 'Prodígio', racas: ['humano', 'meio-elfo', 'meio-orc'], bonus: [] },
+    { chave: 'segunda-chance', beneficio: 'reação: força quem te acertou a rerrolar (1x por combate/descanso)', nome: 'Segunda Chance', racas: ['halfling'], bonus: ['CON', 'CAR'] },
+    { chave: 'teleporte-das-fadas', beneficio: 'passo nebuloso 1x por descanso; fala silvestre', nome: 'Teleporte das Fadas', racas: ['elfo'], subracas: ['alto'], bonus: ['INT', 'CAR'] },
+    { chave: 'temor-draconico', beneficio: 'troca o sopro por rugido que amedronta a até 9 m', nome: 'Temor Dracônico', racas: ['draconato'], bonus: ['FOR', 'CON', 'CAR'] }
+  ];
+
+  /* talentos gerais do Livro do Jogador: só nomes (efeito fica no livro) */
+  DND.TALENTOS_GERAIS = [
+    'Adepto Elemental', 'Adepto Marcial', 'Alerta', 'Atirador de Elite',
+    'Atleta', 'Ator', 'Azarado', 'Combatente Montado', 'Conjurador de Batalha',
+    'Conjurador Ritualista', 'Curandeiro', 'Defensor Duelista', 'Duro na Queda',
+    'Especialista em Armas Pesadas', 'Especialista em Besta', 'Especialista em Escudos',
+    'Explorador de Masmorras', 'Habilidoso', 'Iniciado em Magia', 'Investida Poderosa',
+    'Líder Inspirador', 'Linguista', 'Mente Afiada', 'Mobilidade', 'Observador',
+    'Poliglota', 'Resiliente', 'Resistente', 'Sentinela', 'Sorte', 'Taverneiro',
+    'Tocado pelas Sombras', 'Vigoroso', 'Mestre de Armas de Haste', 'Mestre em Armaduras Leves',
+    'Mestre em Armaduras Médias', 'Mestre em Armaduras Pesadas', 'Atirador de Arco',
+    'Especialista em Armas de Fogo', 'Mestre em Armas Improvisadas', 'Durável'
+  ].map(function (nome) {
+    return { chave: 'geral-' + nome.toLowerCase().normalize('NFD')
+      .replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-'), nome: nome, bonus: [] };
+  });
+
+  /* talentos que o personagem pode pegar (raciais da raça + gerais) */
+  DND.talentosPara = function (raca, subraca) {
+    var raciais = DND.TALENTOS_RACIAIS.filter(function (t) {
+      if (t.racas.indexOf(raca) < 0) return false;
+      if (t.subracas && t.subracas.indexOf(subraca) < 0) return false;
+      return true;
+    }).map(function (t) {
+      return { chave: t.chave, nome: t.nome, bonus: t.bonus.slice(), fonte: 'Xanathar' };
+    });
+    return raciais.concat(DND.TALENTOS_GERAIS.map(function (t) {
+      return { chave: t.chave, nome: t.nome, bonus: [], fonte: 'Livro do Jogador' };
+    }));
+  };
+  DND.talentoDe = function (chave) {
+    var todos = DND.TALENTOS_RACIAIS.concat(DND.TALENTOS_GERAIS);
+    for (var i = 0; i < todos.length; i++) {
+      if (todos[i].chave === chave) return todos[i];
+    }
+    return null;
+  };
+
+  /* marcos de Incremento de Atributo por classe */
+  DND.niveisIncremento = function (classe) {
+    var base = [4, 8, 12, 16, 19];
+    if (classe === 'guerreiro') return [4, 6, 8, 12, 14, 16, 19];
+    if (classe === 'ladino') return [4, 8, 10, 12, 16, 19];
+    return base;
+  };
+
+  /* magias do Xanathar por classe e círculo (só nomes, listas p.147-149) */
+  DND.MAGIAS_XANATHAR = {
+    'bardo': {
+      0: ['Golpe Trovejante'],
+      1: ['Tremor de Terra'],
+      2: ['Escrita Celeste', 'Pirotecnia', 'Vento Protetor'],
+      3: ['Infestar de Inimigos', 'Soneca'],
+      4: ['Enfeitiçar Monstro'],
+      5: ['Estática Sináptica', 'Fortalecimento de Perícia'],
+      6: ['Dispersão', 'Gaiola da Alma', 'Manto de Chamas', 'Manto de Gelo', 'Manto de Pedra', 'Manto de Vento', 'Prisão Mental'],
+      7: ['Coroa de Estrelas', 'Palavra de Poder: Dor'],
+      8: ['Escuridão Enlouquecedora'],
+      9: ['Grito Psíquico', 'Metamorfose em Massa']
+    },
+    'bruxo': {
+      0: ['Criar Fogueira', 'Golpe Trovejante', 'Infestação', 'Pedra Encantada', 'Picada Congelante', 'Soar os Mortos'],
+      1: ['Causar Medo'],
+      2: ['Agarrão da Terra', 'Espinho Mental', 'Lâmina Sombria'],
+      3: ['Infestar de Inimigos', 'Invocar Demônios Menores', 'Passo Trovejante'],
+      4: ['Destruição Elemental', 'Enfeitiçar Monstro', 'Invocar Demônio Maior', 'Resplendor Enjoativo', 'Sombra de Transtorno'],
+      5: ['Chamado Infernal', 'Dança Macabra', 'Enervação', 'Estática Sináptica', 'Inundação de Energia Negativa', 'Parede de Luz', 'Passo Distante']
+    },
+    'clerigo': {
+      0: ['Palavra do Esplendor', 'Soar os Mortos'],
+      1: ['Cerimônia'],
+      3: ['Transferência de Vida'],
+      5: ['Arma Sagrada', 'Aurora'],
+      7: ['Templo dos Deuses']
+    },
+    'druida': {
+      0: ['Controlar Chamas', 'Criar Fogueira', 'Golpe Trovejante', 'Infestação', 'Lufada', 'Moldar Água', 'Moldar Terra', 'Pedra Encantada', 'Picada Congelante', 'Selvageria Primitiva'],
+      1: ['Absorver Elementos', 'Faca de Gelo', 'Laço', 'Tremor de Terra', 'Vínculo com a Besta'],
+      2: ['Agarrão da Terra', 'Diabo da Poeira', 'Escrita Celeste', 'Espírito Curativo', 'Vento Protetor'],
+      3: ['Erupção de Terra', 'Flechas Flamejantes', 'Maremoto', 'Muralha de Água'],
+      4: ['Destruição Elemental', 'Enfeitiçar Monstro', 'Esfera Aquosa', 'Guardião da Natureza'],
+      5: ['Controlar os Ventos', 'Ira da Natureza', 'Redemoinho', 'Transmutar Pedra'],
+      6: ['Bosque de Druida', 'Manto de Chamas', 'Manto de Gelo', 'Manto de Pedra', 'Manto de Vento', 'Ossos da Terra', 'Proteção Primordial'],
+      7: ['Vendaval']
+    },
+    'feiticeiro': {
+      0: ['Controlar Chamas', 'Criar Fogueira', 'Golpe Trovejante', 'Infestação', 'Lufada', 'Moldar Água', 'Moldar Terra', 'Picada Congelante'],
+      1: ['Absorver Elementos', 'Catapulta', 'Faca de Gelo', 'Raio de Caos', 'Tremor de Terra'],
+      2: ['Abraço Terrestre de Maximilian', 'Agarrão da Terra', 'Bafo de Dragão', 'Chuva de Bolas de Neve de Snilloc', 'Diabo da Poeira', 'Espinho Mental', 'Lâmina Sombria', 'Pirotecnia', 'Queimadura de Aganazzar', 'Vento Protetor'],
+      3: ['Erupção de Terra', 'Flechas Flamejantes', 'Infestar de Inimigos', 'Maremoto', 'Meteoros Momentâneos de Melf', 'Muralha de Água', 'Passo Trovejante', 'Soneca'],
+      4: ['Enfeitiçar Monstro', 'Esfera Aquosa', 'Esfera Cáustica', 'Esfera Tempestuosa', 'Resplendor Enjoativo'],
+      5: ['Controlar os Ventos', 'Enervação', 'Estática Sináptica', 'Fortalecimento de Perícia', 'Imolação', 'Parede de Luz', 'Passo Distante'],
+      6: ['Dispersão', 'Manto de Chamas', 'Manto de Gelo', 'Manto de Pedra', 'Manto de Vento', 'Prisão Mental'],
+      7: ['Coroa de Estrelas', 'Palavra de Poder: Dor', 'Vendaval'],
+      8: ['Evaporação de Abi-Dalzim'],
+      9: ['Grito Psíquico', 'Metamorfose em Massa']
+    },
+    'mago': {
+      0: ['Controlar Chamas', 'Criar Fogueira', 'Golpe Trovejante', 'Infestação', 'Lufada', 'Moldar Água', 'Moldar Terra', 'Picada Congelante', 'Soar os Mortos'],
+      1: ['Absorver Elementos', 'Catapulta', 'Causar Medo', 'Faca de Gelo', 'Laço', 'Tremor de Terra'],
+      2: ['Abraço Terrestre de Maximilian', 'Agarrão da Terra', 'Bafo de Dragão', 'Chuva de Bolas de Neve de Snilloc', 'Diabo da Poeira', 'Escrita Celeste', 'Espinho Mental', 'Lâmina Sombria', 'Pirotecnia', 'Queimadura de Aganazzar', 'Vento Protetor'],
+      3: ['Erupção de Terra', 'Flechas Flamejantes', 'Infestar de Inimigos', 'Invocar Demônios Menores', 'Maremoto', 'Meteoros Momentâneos de Melf', 'Muralha de Água', 'Muralha de Areia', 'Passo Trovejante', 'Pequeno Servo', 'Soneca', 'Transferência de Vida'],
+      4: ['Destruição Elemental', 'Enfeitiçar Monstro', 'Esfera Aquosa', 'Esfera Cáustica', 'Esfera Tempestuosa', 'Invocar Demônio Maior', 'Resplendor Enjoativo'],
+      5: ['Ataque do Vento de Aço', 'Aurora', 'Chamado Infernal', 'Controlar os Ventos', 'Dança Macabra', 'Enervação', 'Estática Sináptica', 'Fortalecimento de Perícia', 'Imolação', 'Inundação de Energia Negativa', 'Parede de Luz', 'Passo Distante', 'Transmutar Pedra'],
+      6: ['Criar Homúnculo', 'Dispersão', 'Gaiola da Alma', 'Manto de Chamas', 'Manto de Gelo', 'Manto de Pedra', 'Manto de Vento', 'Prisão Mental', 'Transformação de Tenser'],
+      7: ['Coroa de Estrelas', 'Palavra de Poder: Dor', 'Vendaval'],
+      8: ['Dragão Ilusório', 'Escuridão Enlouquecedora', 'Evaporação de Abi-Dalzim', 'Fortaleza Poderosa'],
+      9: ['Grito Psíquico', 'Invulnerabilidade', 'Metamorfose em Massa']
+    },
+    'paladino': {
+      1: ['Cerimônia'],
+      4: ['Encontrar Montaria Maior'],
+      5: ['Arma Sagrada']
+    },
+    'patrulheiro': {
+      1: ['Absorver Elementos', 'Golpe de Zephyr', 'Laço', 'Vínculo com a Besta'],
+      2: ['Espírito Curativo'],
+      3: ['Flechas Flamejantes'],
+      4: ['Guardião da Natureza'],
+      5: ['Ataque do Vento de Aço', 'Ira da Natureza']
+    }
+  };
+
   /* opção de subclasse {chave, nome} (cópia) ou null se não existir */
   DND.subclasseDe = function (classeChave, subclasseChave) {
     var grupo = DND.SUBCLASSES[classeChave];
     if (!grupo || !subclasseChave) return null;
     for (var i = 0; i < grupo.opcoes.length; i++) {
       if (grupo.opcoes[i].chave === subclasseChave) {
-        return { chave: grupo.opcoes[i].chave, nome: grupo.opcoes[i].nome };
+        return { chave: grupo.opcoes[i].chave, nome: grupo.opcoes[i].nome, fonte: grupo.opcoes[i].fonte || 'Livro do Jogador' };
       }
     }
     return null;
   };
+
+
+  /* características das subclasses do Xanathar por nível: nome + benefício
+     em uma linha, com palavras próprias (efeito completo fica no livro) */
+  DND.CARACTERISTICAS_SUBCLASSE = {
+    'guardiao-ancestral': [[3,'Protetor Ancestral','em fúria, o 1º alvo que você acerta tem desvantagem contra outros e causa metade do dano neles'],[6,'Escudo Espiritual','reação reduz dano em aliado próximo (2d8, cresce com o nível)'],[10,'Consultar os Espíritos','augúrio/clariaudiência com os ancestrais'],[14,'Ancestral Vingativo','o dano reduzido pelo escudo volta para o atacante']],
+    'arauto-da-tempestade': [[3,'Aura da Tempestade','em fúria, aura de deserto/mar/tundra com efeito por turno'],[6,'Alma da Tempestade','resistência e utilidades do ambiente escolhido'],[10,'Tempestade Protetora','aliados na aura ganham a resistência do ambiente'],[14,'Fúria da Tempestade','reação pune quem te acerta de perto']],
+    'fanatico': [[3,'Fúria Divina','dano extra radiante ou necrótico 1x por turno em fúria'],[3,'Foco Fanático','rerrola resistência falha em fúria (1x por fúria)'],[6,'Presença Zelosa','vantagem em ataques e resistências para aliados próximos'],[10,'Devoção Fanática','imune a amedrontado/enfeitiçado em fúria'],[14,'Fúria Além da Morte','em fúria, não cai com 0 PV até ela acabar']],
+    'glamour': [[3,'Manto de Inspiração','gasta inspiração: PV temporários e movimento livre para aliados'],[3,'Performance Cativante','encanta plateia em apresentação de 1 minuto'],[6,'Manto de Majestade','comando como ação bônus sem gastar espaço'],[14,'Majestade Inquebrável','quem te ataca testa CAR ou desiste do ataque']],
+    'espadas': [[3,'Proficiência Bônus','armadura média, cimitarra e foco de conjuração'],[3,'Estilo de Luta','duelismo ou combate com duas armas'],[3,'Floreio de Lâmina','gasta inspiração em floreios ofensivos/defensivos'],[6,'Ataque Extra','dois ataques com a ação Atacar'],[14,'Floreio de Mestre','floreio com d6 grátis quando não gasta inspiração']],
+    'sussurros': [[3,'Lâminas Psíquicas','gasta inspiração para dano psíquico extra no acerto'],[3,'Palavras de Terror','conversa de 1 minuto deixa o alvo amedrontado de você'],[6,'Manto de Sussurros','captura a sombra de quem morre perto e assume a aparência'],[14,'Lore Sombrio','sussurro mágico encanta o alvo por horas']],
+    'celestial': [[1,'Magias Expandida do Celestial','magias de cura e luz na lista do bruxo'],[1,'Truques Adicionais','luz e chama sagrada'],[1,'Luz Curativa','dados de cura à distância como ação bônus'],[6,'Alma Radiante','resistência a radiante; dano extra radiante/ígneo 1x por turno'],[10,'Resiliência Celestial','PV temporários para você e aliados em descanso'],[14,'Vingança Ardente','ao cair, levanta com metade dos PV e explode luz']],
+    'lamina-maldita': [[1,'Magias Expandida da Lâmina Maldita','magias de maldição e escudo na lista'],[1,'Maldição da Lâmina Maldita','amaldiçoa um alvo: crítico em 19-20, dano extra e cura ao matar'],[1,'Guerreiro Amaldiçoado','armadura média, escudos e arma marcial com CAR'],[6,'Espectro Amaldiçoado','quem morre amaldiçoado vira espectro a seu serviço'],[10,'Armadura de Maldições','o alvo amaldiçoado pode errar você mesmo acertando'],[14,'Mestre das Maldições','transfere a maldição para outra criatura']],
+    'forja': [[1,'Magias de Domínio','magias de forja e fogo sempre preparadas'],[1,'Proficiência Bônus','armadura pesada e ferramentas de ferreiro'],[1,'Bênção da Forja','arma ou armadura +1 após descanso longo'],[2,'Canalizar Divindade: Bênção do Artesão','cria item metálico simples'],[6,'Alma da Forja','resistência a fogo e +1 na CA de armadura pesada'],[8,'Golpe Divino','dano ígneo extra 1x por turno'],[17,'Santo da Forja e do Fogo','imune a fogo, resistência a dano físico sem magia']],
+    'sepultura': [[1,'Magias de Domínio','magias de morte e proteção sempre preparadas'],[1,'Círculo da Mortalidade','cura máxima em quem está com 0 PV; truque poupar os moribundos à distância'],[1,'Olhos da Sepultura','sente mortos-vivos próximos'],[2,'Canalizar Divindade: Caminho da Sepultura','alvo fica vulnerável ao próximo dano'],[6,'Sentinela na Porta da Morte','reação cancela crítico contra aliado'],[8,'Conjuração Potente','SAB extra no dano de truques'],[17,'Guardião das Almas','cura aliado quando inimigo morre perto']],
+    'sonhos': [[2,'Bálsamo da Corte de Verão','dados de cura à distância como ação bônus'],[6,'Lareira da Luz e da Sombra','descanso protegido e oculto'],[10,'Caminhos Ocultos','teleporte curto; leva aliado em distância maior'],[14,'Andarilho dos Sonhos','sonho, círculo de teleporte ou adivinhação sem espaço']],
+    'pastor': [[2,'Voz da Natureza','fala com bestas e feéricos'],[2,'Espírito Totêmico','espírito de urso/falcão/unicórnio com aura'],[6,'Invocador Poderoso','invocações com mais PV e dano mágico'],[10,'Espírito Guardião','invocações recuperam PV no seu turno'],[14,'Invocações Fiéis','invoca bestas ao cair a 0 PV']],
+    'alma-favorecida': [[1,'Magia Divina','magias de clérigo na lista do feiticeiro'],[1,'Favorecido pelos Deuses','+2d4 em ataque/resistência falha (1x por descanso)'],[6,'Cura Fortalecida','gasta feitiçaria para rerrolar dados de cura'],[14,'Asas Transcendentais','asas espectrais e voo'],[18,'Recuperação Sublime','recupera metade dos PV 1x por dia']],
+    'adepto-das-sombras': [[1,'Olhos da Escuridão','visão no escuro 36 m; escuridão com feitiçaria e enxerga nela'],[1,'Força do Túmulo','teste de CAR para ficar com 1 PV ao cair'],[6,'Cão da Má Sorte','invoca cão sombrio que persegue um alvo'],[14,'Andarilho das Sombras','teleporte entre sombras como ação bônus'],[18,'Forma Umbral','forma sombria que atravessa objetos']],
+    'tempestade': [[1,'Falar do Vento','primordial e dialetos elementais'],[1,'Magia Tempestuosa','voo curto após conjurar magia de 1º círculo ou mais'],[6,'Coração da Tempestade','resistência a elétrico/trovejante e dano ao redor ao conjurar'],[6,'Guardião da Tempestade','controla chuva e vento ao redor'],[14,'Fúria da Tempestade','reação a ataque de perto: dano elétrico e empurrão'],[18,'Alma do Vento','voo e imunidade a elétrico/trovejante']],
+    'arqueiro-arcano': [[3,'Conhecimento do Arqueiro Arcano','perícia e truque de prestidigitação ou druidismo'],[3,'Tiro Arcano','flechas com efeitos mágicos (2 opções, usos por descanso)'],[7,'Flecha Mágica','munição não-mágica vira mágica'],[7,'Tiro Curvado','rerrola ataque à distância que errou'],[10,'Tiro Arcano Aprimorado','mais opções de tiro'],[15,'Tiro Sempre Pronto','recupera usos ao rolar iniciativa'],[18,'Tiro Arcano Aprimorado','efeitos de tiro mais fortes']],
+    'cavaleiro': [[3,'Proficiência Bônus','perícia social ou idioma'],[3,'Nascido na Sela','montar rápido e cair sem se machucar'],[3,'Marca Inabalável','marca inimigos e pune quem ataca aliados'],[7,'Manobra de Proteção','reação protege aliado próximo'],[10,'Segurar a Linha','ataques de oportunidade mais fortes'],[15,'Movimento Feroz','derruba inimigos ao avançar'],[18,'Defensor Vigilante','reação a cada turno de inimigos próximos']],
+    'samurai': [[3,'Proficiência Bônus','perícia social ou idioma'],[3,'Espírito Guerreiro','ação bônus: PV temporários e vantagem nos ataques do turno'],[7,'Cortesão Elegante','SAB em Persuasão e resistências de SAB'],[10,'Espírito Incansável','recupera uso ao rolar iniciativa'],[15,'Golpe Rápido','troca vantagem por ataque extra'],[18,'Força Antes da Morte','turno extra ao cair a 0 PV']],
+    'inquiridor': [[3,'Ouvido para Enganação','mínimo no dado para detectar mentira'],[3,'Olho para Detalhes','ação bônus para investigar ou perceber'],[3,'Luta Perspicaz','estuda o alvo e usa ataque furtivo nele'],[9,'Olho Implacável','descobre fraquezas observando'],[13,'Olho Firme','vantagem em Percepção/Investigação sem se mover'],[17,'Fraqueza Revelada','dano extra no alvo estudado']],
+    'mentor': [[3,'Proficiência Bônus','ferramentas de disfarce, falsificação e jogos'],[3,'Mestre de Táticas','Ajuda como ação bônus a até 9 m'],[3,'Manipulador','aprende perícias e idiomas de quem observa'],[9,'Perspicácia','lê intenções em conversa'],[13,'Desvio','reação redireciona ataque para outra criatura'],[17,'Alma da Enganação','mente ilegível e mentira indetectável por magia']],
+    'batedor': [[3,'Escaramuça','reação move metade do deslocamento quando inimigo chega perto'],[3,'Sobrevivente','proficiência e especialização em Natureza e Sobrevivência'],[9,'Mobilidade Superior','deslocamento +3 m (escalada/natação também)'],[13,'Emboscador','vantagem em iniciativa e no 1º alvo atingido'],[17,'Golpe Súbito','ataque extra como ação bônus']],
+    'espadachim': [[3,'Passo Elegante','quem você ataca não faz oportunidade contra você'],[3,'Audácia','ataque furtivo sozinho contra alvo isolado'],[9,'Charme Sedutor','vantagem social e leitura de emoções'],[13,'Manobra Elegante','vantagem em Acrobacia/Atletismo como ação bônus'],[17,'Mestre Duelista','rerrola ataque que errou com vantagem']],
+    'mago-de-guerra': [[2,'Deflexão Arcana','reação +2 na CA ou +4 em resistência'],[2,'Astúcia Tática','INT na iniciativa'],[6,'Surto de Poder','armazena energia ao dissipar magia e gasta em dano'],[10,'Magia Duradoura','+2 na CA e resistências concentrando'],[14,'Blindagem Defletora','dano em inimigos próximos ao usar a deflexão']],
+    'mestre-bebado': [[3,'Proficiência Bônus','Atuação e ferramentas de cervejeiro'],[3,'Técnica do Bêbado','Desengajar grátis e deslocamento extra ao usar Rajada'],[6,'Balanço Cambaleante','reação redireciona ataque que errou para outro'],[11,'Sorte do Bêbado','gasta ki para anular desvantagem'],[17,'Frenesi Intoxicado','ataques extras em alvos diferentes na Rajada']],
+    'kensei': [[3,'Caminho do Kensei','armas kensei, defesa com arma e tiro focado'],[6,'Um com a Lâmina','armas kensei mágicas e dano extra com ki'],[11,'Afiar a Lâmina','gasta ki para bônus de ataque/dano na arma'],[17,'Precisão Inabalável','rerrola ataque que errou']],
+    'alma-solar': [[3,'Rajada Radiante','ataques à distância de dano radiante com DES'],[6,'Golpe de Arco Ardente','gasta ki para rajada ígnea em cone'],[11,'Escudo Solar','reação com dano radiante em quem te acerta'],[17,'Corona Solar','luz intensa que cega e fere inimigos']],
+    'conquista': [[3,'Magias de Juramento','magias de medo e comando sempre preparadas'],[3,'Canalizar Divindade','medo em área ou +10 em um ataque'],[7,'Aura da Conquista','amedrontados perto de você ficam lentos e sofrem dano'],[15,'Golpe Amedrontador','quem você acerta pode ficar amedrontado'],[20,'Conquistador Invencível','resistências, crítico em 19-20 e ataque extra']],
+    'redencao': [[3,'Magias de Juramento','magias de proteção e calma sempre preparadas'],[3,'Canalizar Divindade','bônus social ou reflete dano em quem fere aliado'],[7,'Aura do Guardião','absorve dano de aliado próximo'],[15,'Espírito Protetor','recupera PV no fim do turno abaixo da metade'],[20,'Emissário da Redenção','resistência a dano e reflete dano de quem te ataca']],
+    'perseguidor-obscuro': [[3,'Magias do Perseguidor','magias de escuridão e disfarce extras'],[3,'Emboscador Terrível','bônus de iniciativa e ataque extra no 1º turno'],[3,'Visão Umbral','visão no escuro e invisível para visão no escuro'],[7,'Mente de Ferro','proficiência em resistências de SAB'],[11,'Fúria do Perseguidor','rerrola um ataque que errou por turno'],[15,'Esquiva Sombria','reação impõe desvantagem em ataque contra você']],
+    'andarilho-do-horizonte': [[3,'Magias do Andarilho','magias de teleporte e detecção extras'],[3,'Detectar Portal','sente portais planares próximos'],[3,'Golpe Planar','teleporte curto e dano de força extra'],[7,'Passo Etéreo','entra no Plano Etéreo por um turno'],[11,'Ataque Distante','teleporta entre ataques'],[15,'Defesa Espectral','reação reduz dano recebido']],
+    'exterminador-de-monstros': [[3,'Magias do Exterminador','magias de proteção e banimento extras'],[3,'Olho do Caçador','revela imunidades, resistências e vulnerabilidades'],[3,'Presa do Caçador','dano extra 1x por turno no alvo marcado'],[7,'Defesa Supernatural','bônus em resistências contra a presa e contra agarrão'],[11,'Contra-Ataque Mágico','reação tenta anular magia da presa'],[15,'Contra-Ataque do Caçador','reação ataca a presa quando ela erra você']]
+  };
+
+  /* regras opcionais do Xanathar que a mesa usa como referência */
+  DND.REGRAS_XANATHAR = [
+    'Queda: 1d6 por 3 m (máx. 20d6); de muito alto, cai 150 m por turno',
+    'Sono: dano, ação de acordar ou ruído alto acorda; sussurro só com Percepção passiva 20+ a até 3 m',
+    'Dormir de armadura média/pesada: recupera só 1/4 dos Dados de Vida e não reduz exaustão',
+    'Sem descanso longo: a cada 24 h, teste de CON CD 10 (+5 por dia) ou ganha exaustão',
+    'Ferramenta + perícia juntas: vantagem no teste e benefício extra no sucesso',
+    'Identificar magia: ação (ou reação ao ver conjurar) com Arcanismo CD 15 + círculo',
+    'Armas de adamante: +500 po; acerto em objeto vira crítico'
+  ];
 
   /* características de classe por nível, só nomes. Inclui Incremento de
      Atributo (4, 8, 12, 16, 19; guerreiro +6 e +14; ladino +10) e a
@@ -1503,6 +1761,62 @@
       if (p.bonusEscolha && p.bonusEscolha[atr]) {
         atributosFinais[atr] += p.bonusEscolha[atr];
       }
+    }
+    /* incrementos de atributo / talentos escolhidos nos marcos:
+       p.incrementos = [{nivel, tipo:'atributo', bonus:{FOR:2}} ou
+       {nivel, tipo:'talento', talento:chave, bonusAtributo:'DES'}].
+       Só valem marcos da classe até o nível atual, um por marco, soma
+       de pontos <= 2 por marco e teto 20 no atributo final. */
+    var marcos = DND.niveisIncremento(p.classe);
+    var incrementosValidos = [];
+    var talentosEscolhidos = [];
+    var marcosUsados = {};
+    (Array.isArray(p.incrementos) ? p.incrementos : []).forEach(function (inc) {
+      if (!inc || marcos.indexOf(inc.nivel) < 0 || inc.nivel > nivel) return;
+      if (marcosUsados[inc.nivel]) return;
+      if (inc.tipo === 'talento') {
+        var talento = DND.talentoDe(inc.talento);
+        if (!talento) return;
+        var permitidos = DND.talentosPara(p.raca, p.subraca)
+          .map(function (t) { return t.chave; });
+        if (permitidos.indexOf(inc.talento) < 0) return;
+        marcosUsados[inc.nivel] = true;
+        var bonusTalento = null;
+        if (talento.bonus && talento.bonus.length &&
+            talento.bonus.indexOf(inc.bonusAtributo) >= 0) {
+          bonusTalento = inc.bonusAtributo;
+          atributosFinais[bonusTalento] = Math.min(20, atributosFinais[bonusTalento] + 1);
+        }
+        talentosEscolhidos.push({ nivel: inc.nivel, chave: talento.chave,
+          nome: talento.nome, beneficio: talento.beneficio || null,
+          bonusAtributo: bonusTalento });
+        incrementosValidos.push({ nivel: inc.nivel, tipo: 'talento',
+          talento: talento.chave, bonusAtributo: bonusTalento });
+      } else {
+        var bonus = inc.bonus || {};
+        var soma = 0;
+        DND.ATRIBUTOS.forEach(function (a) {
+          var v = Math.max(0, Math.min(2, Math.floor(Number(bonus[a]) || 0)));
+          soma += v;
+        });
+        if (soma < 1 || soma > 2) return;
+        marcosUsados[inc.nivel] = true;
+        var aplicado = {};
+        DND.ATRIBUTOS.forEach(function (a) {
+          var v = Math.max(0, Math.min(2, Math.floor(Number(bonus[a]) || 0)));
+          if (v) {
+            aplicado[a] = v;
+            atributosFinais[a] = Math.min(20, atributosFinais[a] + v);
+          }
+        });
+        incrementosValidos.push({ nivel: inc.nivel, tipo: 'atributo', bonus: aplicado });
+      }
+    });
+    var marcosPendentes = marcos.filter(function (m) {
+      return m <= nivel && !marcosUsados[m];
+    });
+    for (i = 0; i < DND.ATRIBUTOS.length; i++) {
+      atr = DND.ATRIBUTOS[i];
       mods[atr] = DND.modificador(atributosFinais[atr]);
     }
 
@@ -1600,6 +1914,43 @@
         return { nivel: carac.nivel, nome: carac.nome };
       });
 
+    /* características da subclasse desbloqueadas (Xanathar; as do Livro
+       do Jogador seguem genéricas em CARACTERISTICAS) */
+    var caracteristicasSubclasse = [];
+    if (opcaoSubclasse && DND.CARACTERISTICAS_SUBCLASSE[opcaoSubclasse.chave]) {
+      caracteristicasSubclasse = DND.CARACTERISTICAS_SUBCLASSE[opcaoSubclasse.chave]
+        .filter(function (c) { return c[0] <= nivel; })
+        .map(function (c) { return { nivel: c[0], nome: c[1], beneficio: c[2] }; });
+    }
+
+    /* magias conhecidas/preparadas: nomes escolhidos da lista do
+       Xanathar da classe (p.magiasConhecidas / p.magiasPreparadas);
+       preparada só vale se estiver entre as conhecidas */
+    var listaMagias = DND.MAGIAS_XANATHAR[p.classe] || {};
+    var magiasValidas = {};
+    Object.keys(listaMagias).forEach(function (circulo) {
+      listaMagias[circulo].forEach(function (nome) {
+        magiasValidas[nome] = Number(circulo);
+      });
+    });
+    function filtrarMagias(nomes, base) {
+      var saida = [];
+      (Array.isArray(nomes) ? nomes : []).forEach(function (nome) {
+        if (magiasValidas[nome] == null) return;
+        if (base && base.indexOf(nome) < 0) return;
+        if (saida.indexOf(nome) >= 0) return;
+        saida.push(nome);
+      });
+      return saida.sort(function (a, b) {
+        return magiasValidas[a] - magiasValidas[b] || a.localeCompare(b);
+      }).map(function (nome) {
+        return { nome: nome, circulo: magiasValidas[nome] };
+      });
+    }
+    var magiasConhecidas = filtrarMagias(p.magiasConhecidas, null);
+    var magiasPreparadas = filtrarMagias(p.magiasPreparadas,
+      magiasConhecidas.map(function (m) { return m.nome; }));
+
     /* espaços de magia do nível; null se a classe não conjura (ainda) */
     var espacosMagia = null;
     var tipoConjuracao = TIPO_CONJURACAO[p.classe] || null;
@@ -1653,6 +2004,12 @@
       subclasseDisponivel: grupoSubclasse ? nivel >= grupoSubclasse.nivel : false,
       rotuloSubclasse: grupoSubclasse ? grupoSubclasse.rotulo : null,
       caracteristicas: caracteristicas,
+      caracteristicasSubclasse: caracteristicasSubclasse,
+      incrementos: incrementosValidos,
+      marcosPendentes: marcosPendentes,
+      talentos: talentosEscolhidos,
+      magiasConhecidas: magiasConhecidas,
+      magiasPreparadas: magiasPreparadas,
       espacosMagia: espacosMagia
     };
   };
