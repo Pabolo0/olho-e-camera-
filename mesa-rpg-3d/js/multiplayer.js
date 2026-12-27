@@ -820,6 +820,15 @@
       });
       return lista;
     },
+    /* posições já sincronizadas dos remotos (sem tráfego novo):
+       cabeça dos monstros vira pro jogador mais próximo em cada cliente */
+    posicoes: function () {
+      return Object.keys(remotos).map(function (id) {
+        var r = remotos[id];
+        return { x: r.pos.x, y: r.pos.y, z: r.pos.z,
+          cenario: r.cenario, espectador: !!r.espectador };
+      });
+    },
     conectado: function () { return estadoConexao === 'online'; },
     ehMestre: function () { return estadoConexao === 'online' && meuPapel === 'mestre'; },
     estado: function () {

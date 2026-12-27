@@ -16,7 +16,9 @@
    cenarioAtual(), grupoCenario(), alturaSolo(x,z,yRef),
    contem(x,z,yRef), trocarCenario(chave), podeMestre(), noMundo(),
    alternarEspectador(), ehEspectador(), pontoPertoCamera(indice),
-   aplicarTeleporte(pos), posicaoCamera() }.
+   aplicarTeleporte(pos), posicaoCamera(),
+   posicoesJogadores() -> [{x,y,z}] no cenário atual (cabeça dos
+   monstros vira pro mais próximo, local, sem tráfego novo) }.
    Protocolo com o servidor (via js/multiplayer.js): mensagens novas
    usam {tipo:...} — 'modo', 'prop-colocar', 'prop-apagar',
    'props-limpar', 'acao-jogador'; chegam 'props', 'prop-colocado',
@@ -177,6 +179,48 @@
     return resultado;
   }
 
+  /* Cabeça do monstro vira pro jogador mais próximo (puro, testável):
+     monstro {x,y,z,rot,escala,morto}, jogadores [{x,y,z}] já filtrados
+     pelo cenário. Devolve yaw/pitch alvo relativos ao corpo, com
+     limite natural de pescoço; sem ninguém no raio (ou morto), alvo
+     zero = retorno suave à pose neutra. Frente do modelo é +z, então
+     o rumo do corpo no mundo é (sin rot, cos rot). */
+  function diferencaAngular(a, b) {
+    var d = (a - b) % (Math.PI * 2);
+    if (d > Math.PI) d -= Math.PI * 2;
+    if (d < -Math.PI) d += Math.PI * 2;
+    return d;
+  }
+  function alvoOlharCabeca(monstro, jogadores, opcoes) {
+    opcoes = opcoes || {};
+    var neutro = { yaw: 0, pitch: 0, alvo: false, distancia: Infinity };
+    if (!monstro || monstro.morto || !jogadores || !jogadores.length) {
+      return neutro;
+    }
+    var escala = monstro.escala > 0 ? monstro.escala : 1;
+    var raio = opcoes.raio || Math.min(22, 11 * Math.max(1, escala * 0.85));
+    var yawMax = opcoes.yawMax || 0.62;
+    var pitchMax = opcoes.pitchMax || 0.34;
+    var melhor = null, melhorDist = Infinity;
+    for (var i = 0; i < jogadores.length; i++) {
+      var j = jogadores[i];
+      if (!j || !isFinite(j.x) || !isFinite(j.z)) continue;
+      var d = Math.hypot(j.x - monstro.x, j.z - monstro.z);
+      if (d < melhorDist) { melhorDist = d; melhor = j; }
+    }
+    if (!melhor || melhorDist > raio) return neutro;
+    var rumo = Math.atan2(melhor.x - monstro.x, melhor.z - monstro.z);
+    var yaw = diferencaAngular(rumo, monstro.rot || 0);
+    yaw = Math.max(-yawMax, Math.min(yawMax, yaw));
+    /* pitch: positivo = olhar pra baixo (rotation.x com frente +z).
+       Cabeça ~1,95×escala acima da base; olho do jogador ~1,55. */
+    var alturaCabeca = (monstro.y || 0) + 1.95 * escala;
+    var dy = ((melhor.y || 0) + 1.55) - alturaCabeca;
+    var pitch = Math.atan2(-dy, Math.max(0.6, melhorDist));
+    pitch = Math.max(-pitchMax * 0.55, Math.min(pitchMax, pitch));
+    return { yaw: yaw, pitch: pitch, alvo: true, distancia: melhorDist };
+  }
+
   /* Os 14 tipos de prop do protocolo. solido = entra na colisão do
      jogador (círculo); raioColisao/alturaColisao alimentam o colisor. */
   var TIPOS_PROP = [
@@ -213,6 +257,7 @@
         multiplicadorEncontro: multiplicadorEncontro,
         calcularEncontro: calcularEncontro,
         aplicarAcaoFicha: aplicarAcaoFicha,
+        alvoOlharCabeca: alvoOlharCabeca,
         TIPOS_PROP: TIPOS_PROP, definicaoProp: definicaoProp
       };
     }
@@ -839,6 +884,15 @@
     g.add(placaMonstro(dados, familia.altura));
     animados.push({ obj: corpo, tipo: 'monstro-respiro', fase: Math.random() * 6,
       yBase: corpo.position.y, morto: morto });
+    /* cabeça/pescoço que vira pro jogador mais próximo (modelo expõe
+       o pivô em userData.cabecaOlhar; hoje o dragão). Local em cada
+       cliente, a partir das posições já sincronizadas — sem rede nova. */
+    var olhar = corpo.userData && corpo.userData.cabecaOlhar;
+    if (olhar && olhar.grupo) {
+      animados.push({ obj: olhar.grupo, tipo: 'monstro-olhar',
+        yawMax: olhar.yawMax, pitchMax: olhar.pitchMax,
+        yawAtual: 0, pitchAtual: 0, morto: morto });
+    }
     return g;
   }
 
@@ -1004,7 +1058,21 @@
     }
   }
 
+  /* posições dos jogadores p/ cabeça dos monstros: relê no máximo
+     ~8×/s (barato mesmo com muitos monstros na cena) */
+  var posicoesJogadoresCache = [];
+  var proximaLeituraJogadores = 0;
+  function posicoesJogadores(tempo) {
+    if (tempo >= proximaLeituraJogadores) {
+      proximaLeituraJogadores = tempo + 0.12;
+      posicoesJogadoresCache = (ganchos && ganchos.posicoesJogadores)
+        ? (ganchos.posicoesJogadores() || []) : [];
+    }
+    return posicoesJogadoresCache;
+  }
+
   function animarProps(dt, tempo) {
+    var jogadores = null; /* só lê se houver monstro que olha */
     Object.keys(props).forEach(function (id) {
       var registro = props[id];
       if (!registro.grupo.visible) return;
@@ -1029,6 +1097,23 @@
             obj.position.y = (item.yBase || 0) +
               Math.sin(tempo * 2.4 + item.fase) * 0.035;
           }
+        } else if (item.tipo === 'monstro-olhar') {
+          /* morto não olha: cabeça fica na pose neutra do corpo caído */
+          var alvo = { yaw: 0, pitch: 0 };
+          if (!item.morto) {
+            if (!jogadores) jogadores = posicoesJogadores(tempo);
+            var d = registro.dados;
+            alvo = alvoOlharCabeca(
+              { x: d.x, y: d.y, z: d.z, rot: d.rot,
+                escala: escalaMonstro(d), morto: false },
+              jogadores,
+              { yawMax: item.yawMax, pitchMax: item.pitchMax });
+          }
+          var k = 1 - Math.exp(-4.5 * Math.min(dt, 0.05));
+          item.yawAtual += (alvo.yaw - item.yawAtual) * k;
+          item.pitchAtual += (alvo.pitch - item.pitchAtual) * k;
+          obj.rotation.y = item.yawAtual;
+          obj.rotation.x = item.pitchAtual;
         } else if (item.tipo === 'luz') {
           var baseLuz = obj.userData.intensidadeBase || 10;
           obj.intensity = baseLuz * (1 +
@@ -2153,6 +2238,7 @@
     limparPropsLocal: limparPropsLocal,
     TIPOS_PROP: TIPOS_PROP,
     calcularEncontro: calcularEncontro,
-    aplicarAcaoFicha: aplicarAcaoFicha
+    aplicarAcaoFicha: aplicarAcaoFicha,
+    alvoOlharCabeca: alvoOlharCabeca
   };
 })();

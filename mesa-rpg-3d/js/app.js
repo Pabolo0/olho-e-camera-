@@ -1977,6 +1977,23 @@
           /* yaw do olhar: frente = (-sin yaw, -cos yaw) */
           yaw: modoEspectador ? cameraLivre.yaw : cameraOrbita.yaw
         };
+      },
+      /* jogadores no cenário atual (local + remotos sincronizados),
+         pro monstro virar a cabeça pro mais próximo; espectador
+         (mestre deus) não tem boneco no mundo, então não atrai olhar */
+      posicoesJogadores: function () {
+        var chave = atual ? atual.chave : 'taberna';
+        var lista = [];
+        if (!modoEspectador) {
+          lista.push({ x: jogador.pos.x, y: jogador.pos.y,
+            z: jogador.pos.z });
+        }
+        if (window.MULTI && window.MULTI.posicoes) {
+          window.MULTI.posicoes().forEach(function (p) {
+            if (!p.espectador && p.cenario === chave) lista.push(p);
+          });
+        }
+        return lista;
       }
     });
   }

@@ -672,31 +672,100 @@
         (cor & 255) * 0.11;
       var corMembrana = osseo ? escurecer(cor2, 0.55) :
         lum < 60 ? escurecer(cor2, 0.7) : escurecer(cor, 0.68);
-      var corOlho = osseo || sombras ? cor2 : 0xffd23e;
+      /* íris na cor secundária do dragão (cobre = verde-água,
+         vermelho = âmbar, negro/sombras = roxo...), levemente
+         escurecida pra ler como olho, não como lâmpada */
+      var corOlho = escurecer(cor2, osseo || sombras ? 1 : 0.78);
       /* paleta organizada por cor do dragão */
       var corEspinho = osseo ? OSSO : escurecer(cor2, 0.82);
       var corChifre = osseo ? OSSO : cor2;
       var corGarra = 0xf2ead2;
       var esp = filhote ? 0.55 : anciao ? 1.4 : 1; /* tamanho dos espinhos */
 
-      function perna(lado, z, grande, xBase) {
+      /* olho natural de réptil: globo claro, íris da cor do dragão,
+         pupila vertical, brilho pontual e pálpebra sutil por cima —
+         nada de bola amarela brilhante nem círculo decorativo.
+         osseo/sombras: globo escuro e íris acesa (olho sobrenatural). */
+      function olhoNatural(grupo, lado, x, y, z, esc) {
+        var olho = new THREE.Group();
+        olho.position.set(lado * x, y, z);
+        olho.rotation.y = lado * 0.55; /* olha pra frente e pra fora */
+        olho.scale.set(esc, esc, esc);
+        grupo.add(olho);
+        var sobrenatural = osseo || sombras;
+        var globo = esfera(olho, 0.06,
+          sobrenatural ? 0x1c1626 : 0xf3ead8, 0, 0, 0,
+          { roughness: 0.35 });
+        globo.scale.set(0.85, 1, 0.78);
+        var iris = esfera(olho, 0.036, corOlho, 0, 0, 0.036,
+          { emissive: corOlho,
+            emissiveIntensity: sobrenatural ? 1.5 : 0.35,
+            roughness: 0.3 });
+        iris.scale.set(1, 1, 0.45);
+        var pupila = esfera(olho, 0.021, 0x14100e, 0, 0, 0.056,
+          { roughness: 0.25 });
+        pupila.scale.set(0.36, 1.18, 0.4); /* fenda vertical */
+        var brilho = esfera(olho, 0.0095, 0xffffff, -0.015, 0.02, 0.064,
+          { emissive: 0xffffff, emissiveIntensity: 1.8 });
+        brilho.castShadow = false;
+        /* pálpebra superior: calota da cor do corpo cobrindo o topo
+           do globo, inclinada pra frente (sobrancelha de réptil) */
+        var palpebra = esfera(olho, 0.066, cor, 0, 0.034, 0.002);
+        palpebra.scale.set(0.94, 0.52, 0.82);
+        palpebra.rotation.x = -0.38;
+        palpebra.rotation.z = lado * -0.18;
+        return olho;
+      }
+      /* perna com anatomia, não "coxa de frango": dianteira com
+         ombro/cotovelo/pulso, traseira digitígrada com coxa
+         musculosa, joelho pra frente, canela pra trás e pé com
+         dedos e garras apoiados no chão. */
+      function perna(lado, z, grande, xBase, traseira) {
         var x = lado * (xBase || 0.4);
-        var coxa = esfera(g, 0.27 * grande, cor, x, 0.74, z);
-        coxa.scale.set(0.82, 1.14, 1.02);
-        osso(g, [x + lado * 0.04, 0.6, z + 0.02],
-          [x + lado * 0.05, 0.17, z + 0.07], 0.105 * grande, 0.082 * grande,
-          cor);
-        var pata = esfera(g, 0.15 * grande, cor, x + lado * 0.05, 0.09,
-          z + 0.15);
-        pata.scale.set(1.05, 0.55, 1.42);
-        [-0.09, 0, 0.09].forEach(function (dx) {
-          var garra = co(g, 0.034, 0.17, corGarra,
-            x + lado * 0.05 + dx * grande, 0.07, z + 0.36, liso(), 14);
-          garra.rotation.x = 1.85;
+        var grossura = grande * (filhote ? 1.14 : anciao ? 0.96 : 1);
+        var quadril = [x * 0.88, traseira ? 1.04 : 1.0, z + (traseira ? -0.06 : 0.02)];
+        var joelho = traseira
+          ? [x + lado * 0.03, 0.56, z + 0.24]
+          : [x + lado * 0.02, 0.58, z - 0.04];
+        var tornozelo = traseira
+          ? [x + lado * 0.03, 0.24, z - 0.1]
+          : [x + lado * 0.03, 0.2, z + 0.04];
+        if (traseira) {
+          /* coxa: volume musculoso inclinado do quadril ao joelho */
+          var coxa = esfera(g, 0.3 * grossura, cor,
+            (quadril[0] + joelho[0]) / 2, 0.84, (quadril[2] + joelho[2]) / 2);
+          coxa.scale.set(0.72, 1.16, 1.05);
+          coxa.rotation.x = 0.42;
+        }
+        osso(g, quadril, joelho, (traseira ? 0.185 : 0.16) * grossura,
+          0.108 * grossura, cor);
+        var junta = esfera(g, 0.108 * grossura, cor,
+          joelho[0], joelho[1], joelho[2]);
+        junta.scale.set(0.9, 1, 1);
+        osso(g, joelho, tornozelo, 0.1 * grossura, 0.068 * grossura, cor);
+        /* metatarso curto até o pé, que apoia plano no chão */
+        var peZ = z + (traseira ? 0.08 : 0.14);
+        osso(g, tornozelo, [x + lado * 0.03, 0.08, peZ],
+          0.066 * grossura, 0.056 * grossura, cor);
+        var pata = esfera(g, 0.14 * grossura, cor,
+          x + lado * 0.03, 0.07, peZ + 0.05);
+        pata.scale.set(1.02, 0.5, 1.3);
+        /* três dedos com garra, abertos em leque, ponta no chão */
+        [-1, 0, 1].forEach(function (d) {
+          var baseDedo = [x + lado * 0.03 + d * 0.055 * grossura, 0.065,
+            peZ + 0.14];
+          var pontaDedo = [x + lado * 0.03 + d * 0.105 * grossura, 0.05,
+            peZ + 0.3];
+          osso(g, baseDedo, pontaDedo, 0.046 * grossura,
+            0.033 * grossura, cor);
+          var garra = co(g, 0.03 * grossura, 0.15, corGarra,
+            pontaDedo[0] + d * 0.012, 0.045, peZ + 0.39, liso(), 14);
+          garra.rotation.x = 1.78;
+          garra.rotation.z = d * -0.16;
         });
       }
-      function espinho(x, y, z, h) {
-        var e = co(g, 0.065 * esp, h * esp, corEspinho, x, y, z, liso(), 14);
+      function espinho(grupo, x, y, z, h) {
+        var e = co(grupo, 0.065 * esp, h * esp, corEspinho, x, y, z, liso(), 14);
         e.scale.set(0.72, 1, 1.15); /* lâmina, não cone redondo */
         e.rotation.x = -0.5;
         return e;
@@ -710,24 +779,30 @@
         var barrigaT = esfera(g, 0.62, cor2, 0, 0.4, -0.1);
         barrigaT.scale.set(0.95, 0.5, 1.15);
         [-1, 1].forEach(function (s) {
-          perna(s, 0.42, 0.85, 0.52);
-          perna(s, -0.62, 0.95, 0.52);
+          perna(s, 0.42, 0.85, 0.52, false);
+          perna(s, -0.62, 0.95, 0.52, true);
         });
-        tubo(g, [[0, 0.72, 0.6, 0.2], [0, 0.98, 0.88, 0.17],
-          [0, 1.18, 1.02, 0.15]], cor);
-        var cabT = esfera(g, 0.24, cor, 0, 1.3, 1.14);
+        tubo(g, [[0, 0.72, 0.6, 0.2], [0, 0.92, 0.82, 0.175]], cor);
+        /* pivô do pescoço/cabeça: gira pro jogador mais próximo
+           (js/mestre.js lê userData.cabecaOlhar) */
+        var pivoT = new THREE.Group();
+        pivoT.position.set(0, 0.94, 0.84);
+        g.add(pivoT);
+        tubo(pivoT, [[0, -0.04, -0.04, 0.17], [0, 0.14, 0.08, 0.155],
+          [0, 0.3, 0.18, 0.145]], cor);
+        var cabT = esfera(pivoT, 0.24, cor, 0, 0.36, 0.3);
         cabT.scale.set(0.9, 0.8, 1.1);
-        var bico = co(g, 0.14, 0.34, corChifre, 0, 1.24, 1.42, liso(), 18);
+        var bico = co(pivoT, 0.14, 0.34, corChifre, 0, 0.3, 0.58, liso(), 18);
         bico.rotation.x = Math.PI / 2 + 0.25;
         bico.scale.set(1.15, 1, 0.55);
         [-1, 1].forEach(function (s) {
-          esfera(g, 0.05, 0xffd23e, s * 0.14, 1.38, 1.3,
-            { emissive: 0xffaa00, emissiveIntensity: 1.6 });
+          olhoNatural(pivoT, s, 0.14, 0.44, 0.46, 0.92);
+          tubo(pivoT, [[s * 0.13, 0.52, 0.18, 0.045],
+            [s * 0.19, 0.66, 0, 0.032], [s * 0.22, 0.7, -0.2, 0.014]],
+            corChifre);
         });
-        [-1, 1].forEach(function (s) {
-          tubo(g, [[s * 0.13, 1.46, 1.02, 0.045], [s * 0.19, 1.6, 0.84, 0.032],
-            [s * 0.22, 1.64, 0.64, 0.014]], corChifre);
-        });
+        g.userData.cabecaOlhar = { grupo: pivoT, yawMax: 0.55,
+          pitchMax: 0.3 };
         tubo(g, [[0, 0.55, -0.9, 0.16], [0, 0.4, -1.28, 0.11],
           [0.06, 0.3, -1.55, 0.06]], cor);
         return;
@@ -752,18 +827,28 @@
         barriga.scale.set(0.78, 0.8, 1.5);
       }
 
-      /* ---- pescoço cônico curvo numa peça só ---- */
-      tubo(g, [[0, 1.12, 0.42, 0.32], [0, 1.4, 0.7, 0.26],
-        [0, 1.66, 0.87, 0.215], [0, 1.9, 0.98, 0.185]], cor);
+      /* ---- pescoço cônico curvo: base fixa no peito + trecho
+         superior no pivô, pra cabeça virar pro jogador mais
+         próximo sem descolar do corpo (js/mestre.js anima o pivô
+         via userData.cabecaOlhar) ---- */
+      tubo(g, [[0, 1.12, 0.42, 0.32], [0, 1.38, 0.68, 0.265],
+        [0, 1.56, 0.82, 0.23]], cor);
+      var pivo = new THREE.Group();
+      pivo.position.set(0, 1.56, 0.82);
+      g.add(pivo);
+      tubo(pivo, [[0, -0.08, -0.05, 0.235], [0, 0.12, 0.05, 0.205],
+        [0, 0.32, 0.15, 0.185]], cor);
+      g.userData.cabecaOlhar = { grupo: pivo, yawMax: 0.62,
+        pitchMax: 0.34 };
 
       /* ---- cabeça limpa: crânio, focinho alongado e mandíbula
          como volumes únicos; rosto só com olhos, narinas, boca e
          dentes — sem bolas/círculos decorativos ---- */
       var cabeca = new THREE.Group();
-      cabeca.position.set(0, 1.98, 1.06);
+      cabeca.position.set(0, 0.42, 0.24); /* mundo: (0, 1.98, 1.06) */
       var escCab = filhote ? 1.18 : anciao ? 1.06 : 1;
       cabeca.scale.set(escCab, escCab, escCab);
-      g.add(cabeca);
+      pivo.add(cabeca);
       var cranio = esfera(cabeca, 0.27, cor, 0, 0, 0);
       cranio.scale.set(0.88, 0.82, 1.05);
       var focinho = esfera(cabeca, 0.19, cor, 0, -0.05, 0.32);
@@ -775,8 +860,7 @@
       var boca = esfera(cabeca, 0.15, escurecer(cor, 0.45), 0, -0.145, 0.3);
       boca.scale.set(0.78, 0.22, 1.5);
       [-1, 1].forEach(function (s) {
-        esfera(cabeca, filhote ? 0.06 : 0.052, corOlho, s * 0.155, 0.07,
-          0.2, { emissive: corOlho, emissiveIntensity: 1.6 });
+        olhoNatural(cabeca, s, 0.155, 0.07, 0.2, filhote ? 1.22 : 1);
         esfera(cabeca, 0.026, ESCURO, s * 0.06, 0.04, 0.6);
         /* chifre curvado pra trás numa peça só, sem anéis */
         var compChifre = pseudo ? 0.55 : anciao ? 1.3 : 1;
@@ -814,8 +898,8 @@
 
       /* ---- pernas com coxa, canela, pata e garras ---- */
       [-1, 1].forEach(function (s) {
-        if (!wyvern) perna(s, 0.34, 0.92);
-        perna(s, -0.58, wyvern ? 1.25 : 1.12);
+        if (!wyvern) perna(s, 0.34, 0.92, 0.4, false);
+        perna(s, -0.58, wyvern ? 1.25 : 1.12, 0.42, true);
       });
 
       /* ---- asas de membrana dobradas ao longo do corpo ---- */
@@ -843,12 +927,15 @@
         ponta.rotation.z = -1.35;
       }
 
-      /* ---- espinhos dorsais alinhados, poucos e na curva ---- */
-      [[0, 1.64, 0.68, 0.22], [0, 1.86, 0.86, 0.2],
-       [0, 1.52, 0.28, 0.3], [0, 1.54, -0.1, 0.32], [0, 1.46, -0.5, 0.28],
+      /* ---- espinhos dorsais alinhados, poucos e na curva; os do
+         pescoço vão no pivô pra acompanhar a virada da cabeça ---- */
+      [[0, 0.1, -0.16, 0.22], [0, 0.3, 0.02, 0.2]].forEach(function (pp) {
+        espinho(pivo, pp[0], pp[1], pp[2], pp[3]);
+      });
+      [[0, 1.52, 0.28, 0.3], [0, 1.54, -0.1, 0.32], [0, 1.46, -0.5, 0.28],
        [0, 1.08, -1.22, 0.22], [0.1, 0.72, -1.66, 0.18],
        [0.3, 0.46, -2.05, 0.14]].forEach(function (pp) {
-        espinho(pp[0], pp[1], pp[2], pp[3]);
+        espinho(g, pp[0], pp[1], pp[2], pp[3]);
       });
     },
     inseto: function (g, f) {
@@ -2454,9 +2541,16 @@
     var construtor = CONSTRUTORES[f.familia] || CONSTRUTORES.generico;
     construtor(grupo, f);
     /* dragão tem muitas peças curvas: funde por material p/ draw calls
-       baixos (tamanhoPequeno 0 = sombra de todas as peças preservada) */
+       baixos (tamanhoPequeno 0 = sombra de todas as peças preservada).
+       O pivô pescoço/cabeça funde por dentro e é marcado animado,
+       senão a fusão do corpo congelaria a virada da cabeça. */
     if (f.familia === 'dragao' && typeof window !== 'undefined' &&
         window.util && window.util.fundirEstaticos) {
+      var olhar = grupo.userData && grupo.userData.cabecaOlhar;
+      if (olhar && olhar.grupo) {
+        window.util.fundirEstaticos(olhar.grupo, { tamanhoPequeno: 0 });
+        olhar.grupo.userData.animado = true;
+      }
       window.util.fundirEstaticos(grupo, { tamanhoPequeno: 0 });
     }
     return f;
