@@ -300,7 +300,8 @@
       return F('cavalo', tem(n, ['bode']) ? 'bode' : tem(n, ['alce', 'veado']) ? 'alce' :
         tem(n, ['elefante', 'mamute']) ? 'elefante' : tem(n, ['rinoceronte']) ? 'rinoceronte' :
         tem(n, ['camelo']) ? 'camelo' : '',
-        tem(n, ['elefante', 'mamute', 'rinoceronte']) ? 0x9aa0a8 : 0x8a6b4a,
+        tem(n, ['elefante', 'mamute', 'rinoceronte']) ? 0x9aa0a8 :
+        tem(n, ['bode']) ? 0xb3a189 : 0x8a6b4a,
         0xd9c98a, 1.7);
     if (tem(n, ['tiranossauro', 'alossauro', 'triceratops', 'anquilossauro',
                 'plesiossauro', 'pteranodonte']))
@@ -320,7 +321,10 @@
       return F('aquatico', tem(n, ['polvo']) ? 'polvo' :
         tem(n, ['crocodilo']) ? 'crocodilo' : tem(n, ['cavalo marinho']) ? 'cavalo-marinho' : 'peixe',
         tem(n, ['crocodilo']) ? 0x5a7d4a : 0x6b8aa8, 0xe8f0f5, 1.2);
-    if (tem(n, ['gorila', 'babuino'])) return F('primata', '', 0x4a4440, 0xc98a6b, 1.6);
+    if (tem(n, ['gorila', 'babuino'])) return F('primata',
+        tem(n, ['babuino']) ? 'babuino' : 'gorila',
+        tem(n, ['babuino']) ? 0x8a7a66 : 0x35322e,
+        tem(n, ['babuino']) ? 0xd98a7a : 0x8a7a6b, 1.6);
     if (tem(n, ['rato', 'gato', 'texugo', 'arminho', 'sapo', 'ra gigante', 'lagarto']))
       return F('pequeno', tem(n, ['sapo', 'ra ']) ? 'sapo' :
         tem(n, ['lagarto']) ? 'lagarto' : tem(n, ['gato']) ? 'gato' : '',
@@ -346,6 +350,7 @@
     if (tem(n, ['gnomo', 'virfneblin', 'rofundezas']))
       return F('humanoide', 'gnomo', 0xc98a6b, 0x7fc9d8, 1.3);
     if (tem(n, ['aarakocra'])) return F('ave', 'aarakocra', 0xc95a3c, 0xe8d9a8, 1.8);
+    if (tem(n, ['kenku'])) return F('ave', 'kenku', 0x3c3a44, 0x8a7a5a, 1.8);
     if (tem(n, ['lobisomem', 'homem javali', 'homem tigre', 'homem urso', 'homem rato']))
       return F('fera', tem(n, ['urso']) ? 'urso' : tem(n, ['tigre']) ? 'felino' :
         tem(n, ['javali']) ? 'javali' : 'lobo', 0x6b5a4a, 0xd9c98a, 1.7);
@@ -353,14 +358,15 @@
       return F('humanoide', 'meio-dragao', cm[0], cm[1], 1.9); }
     if (t === 'humanoide' || t === '') {
       var papel = tem(n, ['mago', 'arcano', 'arquimago', 'zerth']) ? 'mago' :
-        tem(n, ['sacerdote', 'sacerdotisa', 'acolito', 'cultista', 'fanatico']) ? 'cultista' :
+        tem(n, ['sacerdote', 'sacerdotisa', 'acolito']) ? 'sacerdote' :
+        tem(n, ['cultista', 'fanatico']) ? 'cultista' :
         tem(n, ['cavaleiro']) ? 'cavaleiro' :
         tem(n, ['assassino', 'espiao', 'batedor', 'rufiao']) ? 'ladino' :
         tem(n, ['druida']) ? 'druida' : tem(n, ['monge']) ? 'monge' :
         tem(n, ['gladiador', 'furioso', 'guerreiro', 'veterano', 'capitao',
                 'comandante', 'guarda', 'bandido', 'gith']) ? 'guerreiro' :
         tem(n, ['nobre']) ? 'nobre' : 'plebeu';
-      var corPapel = { mago: 0x4a3c7a, cultista: 0x5a2e3c, cavaleiro: 0x9aa5b5,
+      var corPapel = { mago: 0x4a3c7a, cultista: 0x5a2e3c, sacerdote: 0xe3d5b8, cavaleiro: 0x9aa5b5,
         ladino: 0x3c4048, druida: 0x4a7d3c, monge: 0xd98a3c,
         guerreiro: 0x7a6b52, nobre: 0x8a2e4a, plebeu: 0xa88a6b }[papel];
       return F('humanoide', papel, corPapel, 0xd9c98a, 1.8);
@@ -482,6 +488,10 @@
     var cabeca = es(g, 0.27 * (op.cabeca || 1), pele, 0, 1.72 * alt, 0);
     cabeca.scale.set(0.92, 1.05, 0.98);
     if (!op.semOlhos) olhos(g, 0.1, 1.76 * alt, 0.24, op.corOlho, 0.042);
+    if (op.cabelo) {
+      es(g, 0.28 * (op.cabeca || 1), op.cabelo, 0, 1.84 * alt, -0.05)
+        .scale.set(0.95, 0.8, 1);
+    }
     if (op.focinho) {
       cx(g, 0.26, 0.18, 0.26, pele, 0, 1.62 * alt, 0.26);
       es(g, 0.055, ESCURO, 0, 1.68 * alt, 0.4);
@@ -683,10 +693,16 @@
     fera: function (g, f) {
       var cor = f.cor, cor2 = f.cor2;
       var corpo = es(g, 0.5, cor, 0, 0.88, -0.08); corpo.scale.set(0.88, 0.9, 1.5);
+      es(g, 0.42, cor2, 0, 0.72, 0.02).scale.set(0.8, 0.75, 1.35);
       pernas4(g, cor, 0.3, 0.48, 0.68, 0.12);
+      [-1, 1].forEach(function (s) {
+        [-1, 1].forEach(function (sz) {
+          cx(g, 0.2, 0.1, 0.3, cor, s * 0.3, 0.05, sz * 0.48 + 0.06);
+        });
+      });
       var cabY = f.variante === 'urso' ? 1.22 : 1.18;
       es(g, 0.32, cor, 0, cabY, 0.72);
-      var foc = cx(g, 0.3, 0.24, 0.42, cor, 0, cabY - 0.1, 1.05);
+      var foc = cx(g, 0.3, 0.24, 0.42, cor2, 0, cabY - 0.1, 1.05);
       es(g, 0.07, ESCURO, 0, cabY - 0.02, 1.28);
       olhos(g, 0.14, cabY + 0.1, 0.98, f.variante === 'cao-infernal' ? 0xff6a26 : 0xffd23e, 0.05);
       [-1, 1].forEach(function (s) {
@@ -745,6 +761,11 @@
         cauda(g, cor, 0, 1.15, -0.9, 0.8, 0.06, 0.1);
         return;
       }
+      [-1, 1].forEach(function (s) {
+        [-1, 1].forEach(function (sz) {
+          ci(g, 0.12, 0.13, 0.16, ESCURO, s * 0.3, 0.08, sz * 0.52);
+        });
+      });
       var pesc = ci(g, 0.17, 0.26, 0.85, cor, 0, 1.5, 0.68);
       pesc.rotation.x = 0.55;
       var cab = cx(g, 0.34, 0.4, 0.72, cor, 0, 1.86, 1.02);
@@ -758,7 +779,19 @@
         0, 1.72, 0.52, f.variante === 'pesadelo' ?
           { emissive: 0xff5a1c, emissiveIntensity: 1.8 } : null);
       crina.rotation.x = 0.55;
-      if (f.variante === 'bode') chifres(g, f.cor2, 0.16, 2.15, 0.8, 0.45);
+      if (f.variante === 'bode') {
+        [-1, 1].forEach(function (s) {
+          var chifre = peca(new THREE.TorusGeometry(0.22, 0.05, 7, 14, Math.PI * 1.15),
+            mat(0x8a7a5c), s * 0.17, 2.12, 0.72);
+          chifre.rotation.y = Math.PI / 2; chifre.rotation.z = 0.7;
+          g.add(chifre);
+          es(g, 0.09, cor, s * 0.26, 1.95, 0.85).scale.set(1.4, 0.6, 0.8);
+        });
+        co(g, 0.11, 0.42, 0xe8e0c8, 0, 1.42, 1.22).rotation.x = Math.PI;
+        es(g, 0.09, 0xd9a441, 0, 1.52, 1.05,
+          { metalness: 0.8, roughness: 0.25 });
+        es(g, 0.3, 0xe8e0c8, 0, 0.95, 0.1).scale.set(0.9, 1, 1.4);
+      }
       if (f.variante === 'alce') [-1, 1].forEach(function (s) {
         var galho = ci(g, 0.035, 0.055, 0.8, f.cor2, s * 0.42, 2.3, 0.8);
         galho.rotation.z = s * -0.85;
@@ -850,6 +883,19 @@
     },
     ave: function (g, f) {
       var cor = f.cor;
+      if (f.variante === 'kenku') {
+        humanoide(g, cor, cor, { pele: cor, roupa: 0x4a4238,
+          corOlho: 0xffd23e });
+        co(g, 0.11, 0.52, ESCURO, 0, 1.68, 0.42).rotation.x = 1.45;
+        [-1, 1].forEach(function (s) {
+          var asaK = cx(g, 0.5, 0.85, 0.04, cor, s * 0.48, 1.15, -0.22);
+          asaK.rotation.z = s * 0.35; asaK.rotation.y = s * -0.25;
+          ci(g, 0.035, 0.045, 0.4, 0xd98a3c, s * 0.16, 0.2, 0.05);
+        });
+        var caudaK = cx(g, 0.36, 0.05, 0.7, cor, 0, 0.72, -0.55);
+        caudaK.rotation.x = 0.5;
+        return;
+      }
       if (f.variante === 'harpia' || f.variante === 'aarakocra') {
         humanoide(g, cor, f.cor2, { pele: 0xc98a6b, roupa: cor });
         asaPena(g, cor, -1, 0.38, 1.35, -0.12, 1.25);
@@ -1002,9 +1048,33 @@
       }
     },
     primata: function (g, f) {
-      humanoide(g, f.cor, f.cor, { pele: f.cor, roupa: f.cor, largura: 1.35,
-        altura: 0.92, focinho: true, bracoAberto: 0.5 });
-      es(g, 0.34, f.cor2, 0, 1.05, 0.16).scale.set(1.1, 1.1, 0.7);
+      var babuino = f.variante === 'babuino';
+      humanoide(g, f.cor, f.cor, { pele: f.cor, roupa: f.cor,
+        largura: babuino ? 1.05 : 1.45, altura: babuino ? 0.85 : 0.95,
+        bracoAberto: 0.55, corOlho: 0xffd23e });
+      /* peito claro + focinho longo de cachorro (babuíno) ou peito
+         prateado de gorila */
+      es(g, 0.34, babuino ? 0xd8c9a8 : 0x9aa0a8, 0, 1.0, 0.16)
+        .scale.set(1.1, 1.15, 0.7);
+      var foc = cx(g, 0.26, 0.22, babuino ? 0.52 : 0.3,
+        babuino ? 0x6b5a4a : 0x4a4440, 0, babuino ? 1.42 : 1.56, 0.34);
+      es(g, 0.06, ESCURO, 0, babuino ? 1.48 : 1.6, babuino ? 0.62 : 0.5);
+      [-1, 1].forEach(function (s) {
+        es(g, 0.1, f.cor, s * 0.3, babuino ? 1.62 : 1.72, 0);
+        co(g, 0.035, 0.2, OSSO, s * 0.1, babuino ? 1.3 : 1.44,
+          babuino ? 0.52 : 0.44).rotation.x = Math.PI;
+        /* mãos/pés grandes no chão */
+        cx(g, 0.2, 0.09, 0.34, ESCURO, s * 0.52, 0.05, 0.18);
+      });
+      if (babuino) {
+        /* juba de pelos + traseiro rosado + cauda pra cima */
+        es(g, 0.4, 0xa8946e, 0, 1.32, -0.08).scale.set(1.15, 1.2, 0.9);
+        es(g, 0.24, f.cor2, 0, 0.85, -0.3).scale.set(1.1, 1, 0.7);
+        cauda(g, f.cor, 0, 0.95, -0.32, 0.95, 0.06, 0.85);
+      } else {
+        es(g, 0.3, f.cor, 0, 1.86, -0.05).scale.set(1.1, 0.9, 1);
+        cauda(g, f.cor, 0, 0.8, -0.25, 0.4, 0.08, 0.3);
+      }
     },
     pequeno: function (g, f) {
       if (f.variante === 'sapo') {
@@ -1545,13 +1615,35 @@
       } else {
         corpo = ci(g, 0.58, 0.58, 0.95, f.cor, 0, 1.18, 0, null, 5);
       }
-      es(g, 0.2, 0xffffff, 0, 1.28, 0.42);
-      es(g, 0.1, ESCURO, 0, 1.28, 0.58);
-      cx(g, 0.34, 0.09, 0.08, ESCURO, 0, 0.92, 0.42);
+      /* aro de latão no olho, placa do peito com rebites e engrenagem */
+      var aro = peca(new THREE.TorusGeometry(0.23, 0.045, 8, 20),
+        mat(0xd9a441, { metalness: 0.75, roughness: 0.3 }), 0, 1.28, 0.44);
+      g.add(aro);
+      es(g, 0.19, 0xffffff, 0, 1.28, 0.42);
+      es(g, 0.095, 0x2e6b8a, 0, 1.28, 0.58, OLHO);
+      cx(g, 0.4, 0.34, 0.06, f.cor2, 0, 0.88, 0.34,
+        { metalness: 0.6, roughness: 0.4 });
+      [[-0.15, 1.0], [0.15, 1.0], [-0.15, 0.76], [0.15, 0.76]].forEach(function (r) {
+        es(g, 0.035, 0xd9a441, r[0], r[1], 0.39,
+          { metalness: 0.8, roughness: 0.25 });
+      });
+      var engren = ci(g, 0.13, 0.13, 0.06, 0xd9a441, 0, 0.88, 0.4,
+        { metalness: 0.75, roughness: 0.3 }, 8);
+      engren.rotation.x = Math.PI / 2;
+      cx(g, 0.3, 0.07, 0.06, ESCURO, 0, 0.62, 0.36);
       [-1, 1].forEach(function (s) {
-        ci(g, 0.07, 0.09, 0.72, f.cor2, s * 0.24, 0.38, 0);
-        var braco = ci(g, 0.06, 0.08, 0.75, f.cor2, s * 0.56, 1.15, 0);
+        ci(g, 0.07, 0.09, 0.72, f.cor2, s * 0.24, 0.38, 0,
+          { metalness: 0.6, roughness: 0.4 });
+        cx(g, 0.18, 0.09, 0.3, ESCURO, s * 0.24, 0.045, 0.06);
+        var braco = ci(g, 0.06, 0.08, 0.75, f.cor2, s * 0.56, 1.15, 0,
+          { metalness: 0.6, roughness: 0.4 });
         braco.rotation.z = s * 0.35;
+        es(g, 0.1, 0xd9a441, s * 0.5, 1.42, 0,
+          { metalness: 0.75, roughness: 0.3 });
+        [-0.06, 0.06].forEach(function (dx) {
+          co(g, 0.03, 0.2, 0xc9d2dc, s * 0.7 + dx, 0.78, 0.05,
+            { metalness: 0.8, roughness: 0.3 }).rotation.x = Math.PI;
+        });
       });
     },
     limo: function (g, f) {
@@ -1945,6 +2037,8 @@
       if (f.variante === 'notico') pele = f.cor;
       if (f.variante === 'rakshasa') pele = f.cor;
       humanoide(g, pele, f.cor, { pele: pele, roupa: f.cor,
+        cabelo: ['plebeu', 'ladino', 'guerreiro', 'nobre'].indexOf(f.variante) >= 0
+          ? 0x5a3d22 : 0,
         altura: f.variante === 'anao' ? 0.82 : f.variante === 'gnomo' ? 0.72 : 1,
         largura: f.variante === 'anao' ? 1.3 : 1,
         orelhas: f.variante === 'drow' || f.variante === 'driade' ? 0.4 :
@@ -1957,6 +2051,21 @@
         var cajado = ci(g, 0.035, 0.045, 1.8, 0x6b4423, 0.58, 1.15, 0.12);
         es(g, 0.11, 0x9fe8d8, 0.58, 2.12, 0.12,
           { emissive: 0x3ca88a, emissiveIntensity: 2 });
+      }
+      if (f.variante === 'sacerdote') {
+        /* túnica clara com faixa dourada, símbolo sagrado e cajado —
+           nada de capuz de cultista */
+        cx(g, 0.6, 0.16, 0.4, 0xd9a441, 0, 1.32, 0,
+          { metalness: 0.6, roughness: 0.4 });
+        var saia = ci(g, 0.3, 0.46, 0.78, f.cor, 0, 0.42, 0, null, 12);
+        es(g, 0.1, 0xffd23e, 0, 1.22, 0.24,
+          { emissive: 0xd9a441, emissiveIntensity: 1.6,
+            metalness: 0.7, roughness: 0.3 });
+        ci(g, 0.03, 0.03, 0.3, 0x8a6b3c, 0, 1.42, 0.22);
+        var cajadoS = ci(g, 0.032, 0.04, 1.75, 0x8a6b3c, 0.58, 1.1, 0.12);
+        es(g, 0.09, 0xfff2c9, 0.58, 2.05, 0.12,
+          { emissive: 0xffd23e, emissiveIntensity: 1.8 });
+        es(g, 0.28, 0x6b4a2e, 0, 1.86, -0.06).scale.set(0.95, 0.75, 0.95);
       }
       if (f.variante === 'cultista') {
         co(g, 0.4, 0.7, f.cor, 0, 2.05, -0.05);
