@@ -27,8 +27,9 @@
      "Cde Fobre" = de Cobre, "Bde Fronze" = de Bronze, "Pde Frata" =
      de Prata, "Ode Furo" = de Ouro) */
   function corDragao(n) {
+    if (tem(n, ['sombr', 'jombras'])) return [0x23232e, 0x8a5ac9];
     if (tem(n, ['vermelh'])) return [0xb03024, 0xe8a33d];
-    if (tem(n, ['negr', 'sombr', 'jombras'])) return [0x2c2c34, 0x6b4a8a];
+    if (tem(n, ['negr'])) return [0x2c2c34, 0x6b4a8a];
     if (tem(n, ['azul'])) return [0x2456a8, 0x9fd4e8];
     if (tem(n, ['verde'])) return [0x2e7d3c, 0xc9d46b];
     if (tem(n, ['branc'])) return [0xe8ecf2, 0x9fd4e8];
@@ -50,10 +51,19 @@
     }
 
     /* ---- casos nomeados que cruzam tipos ---- */
+    function idadeDragao() {
+      return tem(n, ['filhote']) ? 'filhote' : tem(n, ['jovem']) ? 'jovem' :
+        tem(n, ['anciao']) ? 'anciao' : tem(n, ['adulto']) ? 'adulto' : '';
+    }
+    function FD(variante, cor, cor2, altura) {
+      var f = F('dragao', variante, cor, cor2, altura);
+      f.idade = idadeDragao();
+      return f;
+    }
     if (tem(n, ['dracolich'])) { var cd = corDragao(n);
-      return F('dragao', 'osseo', 0xd8d2c0, cd[0], 2.1); }
+      return FD('osseo', 0xd8d2c0, cd[0], 2.1); }
     if (tem(n, ['tartaruga']) && tem(n, ['ragao', 'dragao']))
-      return F('dragao', 'tartaruga', 0x3c7d6b, 0xc9b46b, 1.6);
+      return FD('tartaruga', 0x3c7d6b, 0xc9b46b, 1.6);
     if (tem(n, ['observador', 'espectador']))
       return F('olho', tem(n, ['zumbi']) ? 'zumbi' : '', 0x8a6bb5, 0xd9c9a8, 1.7);
     if (tem(n, ['cubo gelatinoso'])) return F('limo', 'cubo', 0x9fd8c9, 0xe8f5ee, 1.8);
@@ -75,10 +85,11 @@
     /* ---- dragões ---- */
     if (t === 'dragao' || tem(n, ['dragao', 'wyvern', 'pseudodragao'])) {
       var c = corDragao(n);
-      if (tem(n, ['fada'])) return F('dragao', 'fada', 0xe88ab5, 0x9fe8d8, 1.2);
-      if (tem(n, ['pseudodragao'])) return F('dragao', 'pseudo', 0xa84a3c, 0xe8c98a, 1.0);
-      if (tem(n, ['wyvern'])) return F('dragao', 'wyvern', 0x6b7d4a, 0xd9c98a, 2.0);
-      return F('dragao', '', c[0], c[1], 2.1);
+      if (tem(n, ['fada'])) return FD('fada', 0xe88ab5, 0x9fe8d8, 1.2);
+      if (tem(n, ['pseudodragao'])) return FD('pseudo', 0xa84a3c, 0xe8c98a, 1.0);
+      if (tem(n, ['wyvern'])) return FD('wyvern', 0x6b7d4a, 0xd9c98a, 2.0);
+      if (tem(n, ['sombras'])) return FD('sombras', c[0], c[1], 2.1);
+      return FD('', c[0], c[1], 2.1);
     }
 
     /* ---- insetos e aracnídeos ---- */
@@ -457,6 +468,87 @@
     g.add(asa);
     return asa;
   }
+  /* ---- helpers do dragão (setor 1 da melhoria estética) ----
+     Curvas de verdade: tubo segmentado com esferas nas juntas (pescoço,
+     cauda, chifres), osso reto entre dois pontos (dedos da asa, canela)
+     e asa de membrana desenhada em Shape com recorte curvo na borda. */
+  function escurecer(hex, fator) {
+    var r = Math.min(255, Math.round(((hex >> 16) & 255) * fator));
+    var g = Math.min(255, Math.round(((hex >> 8) & 255) * fator));
+    var b = Math.min(255, Math.round((hex & 255) * fator));
+    return (r << 16) | (g << 8) | b;
+  }
+  function esfera(g, r, cor, x, y, z, op) {
+    var m = peca(new THREE.SphereGeometry(r, 18, 14), mat(cor, op), x, y, z);
+    g.add(m); return m;
+  }
+  function osso(g, a, b, r1, r2, cor, op) {
+    var va = new THREE.Vector3(a[0], a[1], a[2]);
+    var vb = new THREE.Vector3(b[0], b[1], b[2]);
+    var dir = vb.clone().sub(va);
+    var comp = dir.length() || 0.001;
+    var m = peca(new THREE.CylinderGeometry(r2, r1, comp, 10), mat(cor, op),
+      (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0),
+      dir.normalize());
+    g.add(m); return m;
+  }
+  /* tubo curvo: pontos [x,y,z,raio] com esfera em cada junta */
+  function tubo(g, pts, cor, op) {
+    for (var i = 0; i < pts.length; i++) {
+      es(g, pts[i][3], cor, pts[i][0], pts[i][1], pts[i][2], op);
+      if (i < pts.length - 1) {
+        osso(g, pts[i], pts[i + 1], pts[i][3] * 0.94,
+          pts[i + 1][3] * 0.94, cor, op);
+      }
+    }
+  }
+  /* Asa de dragão: membrana com dedos e borda recortada em curvas,
+     dobrada em repouso ao longo do corpo (ponta varrida pra trás).
+     Local: x = envergadura (lado), y = altura; o grupo gira pra trás. */
+  function asaDragao(g, cor, corMembrana, lado, x, y, z, esc, opacidade) {
+    var asa = new THREE.Group();
+    asa.position.set(lado * x, y, z);
+    asa.rotation.y = lado * 0.92;
+    asa.rotation.x = -0.06;
+    function X(v) { return lado * v * esc; }
+    function Y(v) { return v * esc; }
+    var forma = new THREE.Shape();
+    forma.moveTo(X(0), Y(0.08));
+    forma.quadraticCurveTo(X(0.2), Y(0.42), X(0.52), Y(0.54));
+    forma.quadraticCurveTo(X(1.05), Y(0.8), X(1.58), Y(0.78));
+    /* borda de trás: recortes curvos entre as pontas dos dedos */
+    forma.quadraticCurveTo(X(1.34), Y(0.3), X(1.18), Y(-0.02));
+    forma.quadraticCurveTo(X(0.98), Y(-0.08), X(0.8), Y(-0.36));
+    forma.quadraticCurveTo(X(0.6), Y(-0.3), X(0.44), Y(-0.54));
+    forma.quadraticCurveTo(X(0.2), Y(-0.58), X(0.04), Y(-0.46));
+    forma.quadraticCurveTo(X(-0.04), Y(-0.18), X(0), Y(0.08));
+    var geo = new THREE.ExtrudeGeometry(forma, {
+      depth: 0.025, bevelEnabled: true, bevelThickness: 0.012,
+      bevelSize: 0.012, bevelSegments: 1, curveSegments: 7
+    });
+    var membrana = peca(geo, mat(corMembrana, {
+      transparent: true, opacity: opacidade != null ? opacidade : 0.96,
+      side: THREE.DoubleSide
+    }), 0, 0, -0.012);
+    asa.add(membrana);
+    /* braço da asa + dedos irradiando do pulso */
+    var ombro = [X(0), Y(0.08), 0.03], cotovelo = [X(0.24), Y(0.42), 0.03],
+      pulso = [X(0.52), Y(0.54), 0.03];
+    osso(asa, ombro, cotovelo, 0.06 * esc, 0.048 * esc, cor);
+    osso(asa, cotovelo, pulso, 0.048 * esc, 0.04 * esc, cor);
+    es(asa, 0.075 * esc, cor, ombro[0], ombro[1], 0.03);
+    es(asa, 0.055 * esc, cor, pulso[0], pulso[1], 0.03);
+    [[1.58, 0.78], [1.18, -0.02], [0.8, -0.36], [0.44, -0.54]]
+      .forEach(function (ponta) {
+        osso(asa, pulso, [X(ponta[0]), Y(ponta[1]), 0.03],
+          0.03 * esc, 0.013 * esc, cor);
+      });
+    var garra = co(asa, 0.032 * esc, 0.17 * esc, OSSO, X(0.56), Y(0.62), 0.05);
+    garra.rotation.z = lado * -0.7;
+    g.add(asa);
+    return asa;
+  }
   function chifres(g, cor, x, y, z, h) {
     [-1, 1].forEach(function (s) {
       var c = co(g, 0.055, h || 0.42, cor, s * x, y, z);
@@ -514,51 +606,220 @@
   var CONSTRUTORES = {
     dragao: function (g, f) {
       var cor = f.cor, cor2 = f.cor2;
+      var filhote = f.idade === 'filhote' || f.variante === 'pseudo' ||
+        f.variante === 'fada';
+      var anciao = f.idade === 'anciao';
+      var osseo = f.variante === 'osseo';
+      var wyvern = f.variante === 'wyvern';
+      var fada = f.variante === 'fada';
+      var pseudo = f.variante === 'pseudo';
+      var sombras = f.variante === 'sombras';
+      /* membrana mais escura que o corpo; corpo escuro usa a cor2 */
+      var lum = ((cor >> 16) & 255) * 0.3 + ((cor >> 8) & 255) * 0.59 +
+        (cor & 255) * 0.11;
+      var corMembrana = osseo ? escurecer(cor2, 0.55) :
+        lum < 60 ? escurecer(cor2, 0.7) : escurecer(cor, 0.68);
+      var corOlho = osseo || sombras ? cor2 : 0xffd23e;
+      var esp = filhote ? 0.55 : anciao ? 1.4 : 1; /* tamanho dos espinhos */
+
+      function perna(lado, z, grande, xBase) {
+        var x = lado * (xBase || 0.4);
+        var coxa = esfera(g, 0.27 * grande, cor, x, 0.74, z);
+        coxa.scale.set(0.82, 1.14, 1.02);
+        osso(g, [x + lado * 0.04, 0.6, z + 0.02],
+          [x + lado * 0.05, 0.17, z + 0.07], 0.105 * grande, 0.082 * grande,
+          cor);
+        var pata = es(g, 0.15 * grande, cor, x + lado * 0.05, 0.09, z + 0.15);
+        pata.scale.set(1.05, 0.55, 1.42);
+        [-0.09, 0, 0.09].forEach(function (dx) {
+          var garra = co(g, 0.034, 0.17, OSSO,
+            x + lado * 0.05 + dx * grande, 0.07, z + 0.36);
+          garra.rotation.x = 1.85;
+        });
+      }
+      function espinho(x, y, z, h) {
+        var e = co(g, 0.065 * esp, h * esp, osseo ? OSSO : cor2, x, y, z);
+        e.rotation.x = -0.5;
+        return e;
+      }
+
       if (f.variante === 'tartaruga') {
-        var casco = es(g, 0.72, cor, 0, 0.62, -0.1); casco.scale.set(1.05, 0.72, 1.25);
-        cx(g, 0.9, 0.16, 1.3, cor2, 0, 0.95, -0.1);
-        pernas4(g, cor, 0.55, 0.55, 0.45, 0.17);
-        var pesc = ci(g, 0.16, 0.22, 0.7, cor, 0, 0.95, 0.85); pesc.rotation.x = 0.7;
-        es(g, 0.26, cor, 0, 1.25, 1.15); olhos(g, 0.13, 1.32, 1.36, 0xffd23e, 0.05);
-        chifres(g, cor2, 0.16, 1.5, 1.05, 0.4);
-        cauda(g, cor, 0, 0.55, -0.95, 0.8, 0.14, 0.2);
+        var casco = esfera(g, 0.74, cor, 0, 0.66, -0.12);
+        casco.scale.set(1.02, 0.68, 1.22);
+        var topo = esfera(g, 0.6, escurecer(cor, 0.8), 0, 0.88, -0.14);
+        topo.scale.set(0.92, 0.55, 1.1);
+        [0.42, 0.05, -0.32, -0.66].forEach(function (z) {
+          var placa = es(g, 0.24, escurecer(cor2, 0.85), 0, 1.08, z);
+          placa.scale.set(1.15, 0.42, 0.95);
+        });
+        var borda = peca(new THREE.TorusGeometry(0.72, 0.09, 9, 26),
+          mat(cor2), 0, 0.58, -0.12);
+        borda.rotation.x = Math.PI / 2;
+        borda.scale.set(1.02, 1.22, 0.55);
+        g.add(borda);
+        var barrigaT = esfera(g, 0.62, cor2, 0, 0.4, -0.1);
+        barrigaT.scale.set(0.95, 0.5, 1.15);
+        [-1, 1].forEach(function (s) {
+          perna(s, 0.42, 0.85, 0.52);
+          perna(s, -0.62, 0.95, 0.52);
+          espinho(s * 0.62, 0.78, -0.85, 0.3);
+        });
+        tubo(g, [[0, 0.72, 0.6, 0.2], [0, 0.98, 0.88, 0.17],
+          [0, 1.18, 1.02, 0.15]], cor);
+        var cabT = esfera(g, 0.24, cor, 0, 1.3, 1.14);
+        cabT.scale.set(0.9, 0.8, 1.1);
+        var bico = co(g, 0.14, 0.34, cor2, 0, 1.24, 1.42);
+        bico.rotation.x = Math.PI / 2 + 0.25;
+        bico.scale.set(1.15, 1, 0.55);
+        olhos(g, 0.14, 1.38, 1.3, 0xffd23e, 0.05);
+        [-1, 1].forEach(function (s) {
+          tubo(g, [[s * 0.13, 1.46, 1.02, 0.045], [s * 0.19, 1.6, 0.84, 0.032],
+            [s * 0.22, 1.64, 0.64, 0.014]], cor2);
+        });
+        tubo(g, [[0, 0.55, -0.9, 0.16], [0, 0.4, -1.28, 0.11],
+          [0.06, 0.3, -1.55, 0.06]], cor);
+        espinho(0, 0.52, -1.15, 0.26);
         return;
       }
-      var corpo = es(g, 0.55, cor, 0, 0.92, -0.1); corpo.scale.set(0.95, 0.92, 1.55);
-      var peito = es(g, 0.42, cor2, 0, 0.82, 0.28); peito.scale.set(0.85, 0.95, 1.1);
-      pernas4(g, cor, 0.4, 0.52, 0.72, 0.15);
-      var pescoco = ci(g, 0.17, 0.26, 0.95, cor, 0, 1.45, 0.72);
-      pescoco.rotation.x = 0.62;
-      var cab = cx(g, 0.4, 0.36, 0.62, cor, 0, 1.86, 1.12);
-      cx(g, 0.3, 0.2, 0.42, cor, 0, 1.76, 1.5);
-      cx(g, 0.32, 0.08, 0.4, cor2, 0, 1.62, 1.48);
-      [-1, 1].forEach(function (s) {
-        co(g, 0.035, 0.14, OSSO, s * 0.12, 1.62, 1.62).rotation.x = Math.PI;
-        var ch = co(g, 0.06, 0.5, cor2, s * 0.17, 2.12, 0.92);
-        ch.rotation.x = -0.85; ch.rotation.z = s * -0.3;
-        es(g, 0.055, 0xffd23e, s * 0.17, 1.94, 1.38, OLHO);
-        var espinho = co(g, 0.07, 0.3, cor2, s * 0.05, 1.5, 0.2);
-        espinho.rotation.x = -0.4;
-      });
-      for (var i = 0; i < 4; i++) {
-        var esp = co(g, 0.08, 0.34 - i * 0.04, cor2, 0, 1.48 - i * 0.06, 0.35 - i * 0.42);
-        esp.rotation.x = -0.45;
-      }
-      if (f.variante !== 'wyvern') {
-        asaMembrana(g, cor, -1, 0.42, 1.35, -0.15, 1.35);
-        asaMembrana(g, cor, 1, 0.42, 1.35, -0.15, 1.35);
-      } else {
-        asaMembrana(g, cor, -1, 0.42, 1.4, 0.1, 1.6);
-        asaMembrana(g, cor, 1, 0.42, 1.4, 0.1, 1.6);
-      }
-      cauda(g, cor, 0, 0.95, -0.9, 1.25, 0.17, 0.45);
-      co(g, 0.09, 0.4, cor2, 0, 1.42, -1.95).rotation.x = -1.1;
-      if (f.variante === 'osseo') {
-        [-0.4, 0, 0.4].forEach(function (z) {
-          var costela = peca(new THREE.TorusGeometry(0.46, 0.035, 7, 16, Math.PI),
-            mat(OSSO), 0, 0.95, z);
-          costela.rotation.z = Math.PI;
+
+      /* ---- corpo arredondado: quadril, peito, barriga clara ---- */
+      var quadril = esfera(g, 0.52, cor, 0, 0.98, -0.38);
+      quadril.scale.set(0.94, 0.9, 1.18);
+      var peito = esfera(g, 0.54, cor, 0, 1.02, 0.22);
+      peito.scale.set(0.96, 0.96, 1.12);
+      var ombros = esfera(g, 0.4, cor, 0, 1.2, 0.36);
+      ombros.scale.set(1.08, 0.78, 0.92);
+      if (osseo) {
+        [0.38, 0.08, -0.22, -0.52].forEach(function (z) {
+          var costela = peca(new THREE.TorusGeometry(0.47, 0.033, 7, 20),
+            mat(OSSO), 0, 1.0, z);
+          costela.scale.set(0.92, 1, 1);
           g.add(costela);
+        });
+      } else {
+        var barriga = esfera(g, 0.45, cor2, 0, 0.8, -0.02);
+        barriga.scale.set(0.8, 0.82, 1.45);
+        [0.48, 0.18, -0.12, -0.42, -0.68].forEach(function (z) {
+          var placa = peca(new THREE.TorusGeometry(0.37, 0.032, 7, 18,
+            Math.PI), mat(escurecer(cor2, 0.85)), 0, 0.95, z);
+          placa.rotation.z = Math.PI;
+          placa.scale.set(0.88, 1, 1);
+          g.add(placa);
+        });
+      }
+
+      /* ---- pescoço curvo segmentado + garganta clara ---- */
+      tubo(g, [[0, 1.18, 0.5, 0.3], [0, 1.42, 0.72, 0.255],
+        [0, 1.66, 0.86, 0.215], [0, 1.86, 0.96, 0.185]], cor);
+      if (!osseo) {
+        [[1.26, 0.64, 0.2], [1.5, 0.82, 0.17], [1.72, 0.94, 0.145]]
+          .forEach(function (p) {
+            var garganta = es(g, p[2], cor2, 0, p[0], p[1]);
+            garganta.scale.set(0.75, 0.72, 1.1);
+          });
+      }
+
+      /* ---- cabeça moldada ---- */
+      var cabeca = new THREE.Group();
+      cabeca.position.set(0, 1.98, 1.06);
+      var escCab = filhote ? 1.28 : anciao ? 1.06 : 1;
+      cabeca.scale.set(escCab, escCab, escCab);
+      g.add(cabeca);
+      var cranio = esfera(cabeca, 0.27, cor, 0, 0, 0);
+      cranio.scale.set(0.88, 0.82, 1.05);
+      var testa = esfera(cabeca, 0.2, cor, 0, 0.1, 0.1);
+      testa.scale.set(1.05, 0.6, 0.9);
+      var focinho = esfera(cabeca, 0.2, cor, 0, -0.05, 0.3);
+      focinho.scale.set(0.78, 0.64, 1.55);
+      var nariz = esfera(cabeca, 0.13, cor, 0, 0.02, 0.52);
+      nariz.scale.set(0.85, 0.6, 1);
+      var mandibula = esfera(cabeca, 0.16, osseo ? cor : cor2, 0, -0.19, 0.26);
+      mandibula.scale.set(0.72, 0.42, 1.45);
+      [-1, 1].forEach(function (s) {
+        es(cabeca, filhote ? 0.066 : 0.052, corOlho, s * 0.155, 0.07, 0.2,
+          { emissive: corOlho, emissiveIntensity: 1.6 });
+        es(cabeca, 0.028, ESCURO, s * 0.065, 0.06, 0.6);
+        var sobrancelha = co(cabeca, 0.04 * esp, 0.2 * esp,
+          osseo ? OSSO : cor2, s * 0.16, 0.18, 0.14);
+        sobrancelha.rotation.x = -0.7;
+        sobrancelha.rotation.z = s * -0.35;
+        /* chifre curvado pra trás em 3 segmentos */
+        var compChifre = pseudo ? 0.55 : anciao ? 1.3 : 1;
+        tubo(cabeca, [
+          [s * 0.15, 0.16, -0.08, 0.055],
+          [s * 0.22, 0.16 + 0.14 * compChifre, -0.08 - 0.22 * compChifre, 0.04],
+          [s * 0.26, 0.16 + 0.18 * compChifre, -0.08 - 0.47 * compChifre, 0.016]
+        ], osseo ? OSSO : cor2);
+        /* barbatana/orelha lateral achatada */
+        var barbatana = co(cabeca, 0.13, 0.36, corMembrana,
+          s * 0.28, -0.04, -0.14,
+          { transparent: true, opacity: 0.95, side: THREE.DoubleSide });
+        barbatana.scale.set(0.32, 1, 0.72);
+        barbatana.rotation.z = s * 1.95;
+        barbatana.rotation.x = -0.35;
+        /* dentes ao longo do focinho */
+        [0.34, 0.46].forEach(function (z) {
+          var dente = co(cabeca, 0.022, 0.09 * (filhote ? 0.6 : 1), OSSO,
+            s * 0.11, -0.16, z);
+          dente.rotation.x = Math.PI;
+        });
+        var presa = co(cabeca, 0.028, 0.14 * (filhote ? 0.6 : 1), OSSO,
+          s * 0.1, -0.17, 0.58);
+        presa.rotation.x = Math.PI;
+      });
+      var queixo = co(cabeca, 0.04 * esp, 0.2 * esp, osseo ? OSSO : cor2,
+        0, -0.3, 0.4);
+      queixo.rotation.x = 2.7;
+      if (fada) {
+        [-1, 1].forEach(function (s) {
+          tubo(cabeca, [[s * 0.08, 0.2, 0.05, 0.02],
+            [s * 0.16, 0.42, 0.1, 0.014], [s * 0.24, 0.52, 0.18, 0.01]], cor2);
+          es(cabeca, 0.045, cor2, s * 0.26, 0.54, 0.2,
+            { emissive: cor2, emissiveIntensity: 1.4 });
+        });
+      }
+
+      /* ---- pernas com coxa, canela, pata e garras ---- */
+      [-1, 1].forEach(function (s) {
+        if (!wyvern) perna(s, 0.34, 0.92);
+        perna(s, -0.58, wyvern ? 1.25 : 1.12);
+      });
+
+      /* ---- asas de membrana dobradas ao longo do corpo ---- */
+      var escAsa = wyvern ? 1.28 : filhote ? 0.82 : anciao ? 1.12 : 1.05;
+      asaDragao(g, cor, corMembrana, -1, 0.34, 1.3, 0.02, escAsa,
+        fada ? 0.72 : osseo ? 0.88 : 0.96);
+      asaDragao(g, cor, corMembrana, 1, 0.34, 1.3, 0.02, escAsa,
+        fada ? 0.72 : osseo ? 0.88 : 0.96);
+
+      /* ---- cauda longa segmentada curvada no chão ---- */
+      var ptsCauda = [[0, 1.0, -0.78, 0.3], [0, 0.78, -1.22, 0.245],
+        [0.1, 0.52, -1.66, 0.19], [0.3, 0.3, -2.05, 0.145],
+        [0.58, 0.18, -2.36, 0.105], [0.88, 0.14, -2.56, 0.07],
+        [1.12, 0.13, -2.66, 0.04]];
+      tubo(g, ptsCauda, cor);
+      if (wyvern || pseudo) {
+        var ferrao = co(g, 0.07, pseudo ? 0.3 : 0.48, OSSO, 1.22, 0.26, -2.7);
+        ferrao.rotation.z = -0.9;
+        ferrao.rotation.x = -0.4;
+      } else {
+        var ponta = co(g, 0.11, 0.36, osseo ? OSSO : cor2, 1.26, 0.14, -2.7);
+        ponta.scale.set(1.5, 1, 0.45);
+        ponta.rotation.z = -1.35;
+      }
+
+      /* ---- espinhos dorsais seguindo a curva pescoço→costas→cauda ---- */
+      [[0, 1.56, 0.58, 0.24], [0, 1.78, 0.74, 0.26], [0, 1.96, 0.86, 0.24],
+       [0, 1.54, 0.3, 0.32], [0, 1.58, -0.05, 0.34], [0, 1.52, -0.42, 0.32],
+       [0, 1.36, -0.78, 0.28], [0, 1.06, -1.22, 0.24],
+       [0.1, 0.76, -1.66, 0.2], [0.3, 0.5, -2.05, 0.16],
+       [0.58, 0.34, -2.36, 0.13]].forEach(function (p) {
+        espinho(p[0], p[1], p[2], p[3]);
+      });
+      if (anciao) {
+        [-1, 1].forEach(function (s) {
+          espinho(s * 0.3, 1.42, 0.28, 0.3);
+          espinho(s * 0.34, 1.36, -0.3, 0.28);
         });
       }
     },
@@ -2164,6 +2425,12 @@
     var f = familiaDe(dados.nome, dados.tipoCriatura);
     var construtor = CONSTRUTORES[f.familia] || CONSTRUTORES.generico;
     construtor(grupo, f);
+    /* dragão tem muitas peças curvas: funde por material p/ draw calls
+       baixos (tamanhoPequeno 0 = sombra de todas as peças preservada) */
+    if (f.familia === 'dragao' && typeof window !== 'undefined' &&
+        window.util && window.util.fundirEstaticos) {
+      window.util.fundirEstaticos(grupo, { tamanhoPequeno: 0 });
+    }
     return f;
   }
 
